@@ -1,0 +1,11 @@
+{
+ "code": 0,
+ "message": "success",
+ "data": {
+  "audioUrl": "https://open.shengzhiai.com/tts-local/8da47e22c1ab4dc78158e59ec9783cc0.mp3",
+  "duration": "2.136",
+  "format": "mp3",
+  "warnings": []
+ },
+ "timestamp": 1792649991991
+}

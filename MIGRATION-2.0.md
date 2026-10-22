@@ -12,7 +12,7 @@ SDK `2.0.0` 统一了品牌，包名与仓库坐标，补齐幂等，重试，�
 | 小程序 | 源码目录 | `@shengzhiai/yugu-miniprogram-sdk@2.0.0`，同一 npm 源 |
 | iOS | 源码目录 | SwiftPM `https://open.shengzhiai.com/git/yugu-ios-sdk.git` `2.0.0` |
 
-代码里的 `import tech.dragonai.yugu.*` 全部换成 `import com.shengzhiai.yugu.*`。默认基址由 `https://ygyx.dragonai.tech` 改为 `https://open.shengzhiai.com`，两个域名指向同一平台，显式配置过 `baseUrl` 的接入方不受影响。
+代码里的 `import tech.dragonai.yugu.*` 全部换成 `import com.shengzhiai.yugu.*`。默认基址由 `https://ygyx.dragonai.tech` 改为 `https://open.shengzhiai.com`。旧域名的接口已经停用，显式把 `baseUrl` 配成旧域名的接入方改成 `https://open.shengzhiai.com`。
 
 ## 行为变化
 

@@ -18,7 +18,7 @@ node tools/docs-site/build.mjs --repo . --out /tmp/yugu-docs
 | `docs/site/site.config.mjs` | 分区，导航，页面地址，仓库文件与页面的对应关系，旧地址跳转 |
 | `docs/site/pages/` | 新写的页面，`_` 开头的文件是页面片段 |
 | `docs/site/snippets/` | 直连协议与签名的示例代码，均经沙箱或测试向量验证 |
-| `docs/site/data/` | 沙箱实录的实时评测帧序列与报告查询返回 |
+| `docs/site/data/` | 沙箱实录的实时评测帧序列，报告查询与语音合成返回 |
 | `docs/site/legacy-anchors.json` | 第一版站点各页面的锚点，用于把原地址跳转到新页面的对应章节 |
 | `tools/docs-site/lib/` | 渲染，组件，示意图，搜索索引，链接检查 |
 | `tools/docs-site/assets/` | 样式，脚本，站点图标 |

@@ -11,7 +11,7 @@
 
 | 检查项 | 要求 | 依据 |
 |---|---|---|
-| 出口放行 | 放行 `open.shengzhiai.com` 的 443 端口，HTTPS 与 WSS 共用。语音合成返回的音频地址目前位于 `ygyx.dragonai.tech`，播放示范音的客户端一并放行 | [接口概览](page:api) |
+| 出口放行 | 放行 `open.shengzhiai.com` 的 443 端口，HTTPS 与 WSS 共用，语音合成返回的音频地址也在这个域名下，不需要放行其他域名 | [接口概览](page:api) |
 | 小程序域名 | request 与 socket 合法域名都登记 `open.shengzhiai.com` | [小程序 SDK](repo:miniprogram/README.md#合法域名) |
 | 超时 | 连接 10 秒，读取 120 秒，总时限 300 秒，按业务调整总时限 | [重试与幂等](page:retries) |
 | 代理与证书 | 企业代理或自签证书环境按各端说明配置，证书校验失败报 90011 | [安卓 SDK](repo:android/README.md#代理与自定义证书) |

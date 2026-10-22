@@ -10,7 +10,7 @@ path: /api/v1/tts/generate
     - { label: Java, file: docs/site/snippets/java/TtsAndReport.java, region: tts, lang: java }
     - { label: 网页, file: docs/site/snippets/tts-report.mjs, region: tts, lang: js }
 - title: 返回示例
-  fixture: spec/fixtures/platform/tts_generate.json
+  fixture: docs/site/data/tts-example.json
   label: '200'
 ```
 
