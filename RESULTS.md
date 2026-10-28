@@ -45,7 +45,7 @@ SDK 结果模型的总分访问器在 connected 模式下取 `connected_overall`
 | `read_status` | string | correct，mispronounced，skipped，inserted，repeated |
 | `scores.overall` | int | 字词得分 |
 | `scores.pronunciation` | int | 字词发音分 |
-| `scores.tone` | int | 中文字声调分 |
+| `scores.tone` | int | 中文字的声调判定：100 读对，1 读错，0 未评，漏读，增读的字与英文是 0。按普通话变调判，例如“你好”的“你”读成二声算对 |
 | `scores.stress` | array | 英文重音，`ref_stress` 为参考重音，`stress` 为实际重音 |
 | `span` | object | 起止时间，单位 10 毫秒 |
 | `phonemes` | array | 音素详情，`phoneme`，`pronunciation`，`span` |
