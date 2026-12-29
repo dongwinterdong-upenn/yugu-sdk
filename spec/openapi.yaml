@@ -101,6 +101,7 @@ paths:
                 paragraph_need_word_score: {type: string, enum: ['0', '1']}
                 phoneme_output: {type: string, enum: ['0', '1']}
                 attachAudioUrl: {type: string, enum: ['0', '1']}
+                ai_report: {type: string, enum: ['0', '1'], default: '1', description: 0 时关闭 AI 分析，分数不变}
                 dict_type: {type: string}
                 dict_dialect: {type: string, enum: [en_br, en_us]}
                 customized_lexicon: {type: string}
@@ -204,7 +205,7 @@ paths:
                                 observation: {type: string}
                                 quote: {type: string}
                                 confidence: {type: string, enum: [low, medium, high]}
-                      reportStatus: {type: string, enum: [final, pending, instant, none], description: 2026-10-13 起。final 为 AI 终稿，pending 为终稿生成中，instant 为终稿不会再来，none 为没有报告}
+                      reportStatus: {type: string, enum: [final, pending, instant, none], description: 2026-10-13 起。final 为 AI 终稿，pending 为终稿生成中，instant 为终稿不会再来，或评测时关了 AI 分析，none 为没有报告}
                       timing:
                         type: object
                         additionalProperties: true
@@ -296,6 +297,7 @@ components:
         includeReport: {type: boolean, default: false}
         includeStandardAudio: {type: boolean, default: false}
         includeAsrText: {type: boolean, default: false}
+        aiReport: {type: boolean, default: true, description: false 时关闭 AI 分析，分数不变}
         slack: {type: number, minimum: -1, maximum: 1, default: 0}
         scale: {type: integer, minimum: 1, maximum: 100, default: 100}
         precision: {type: number, exclusiveMinimum: true, minimum: 0, maximum: 1, default: 1}

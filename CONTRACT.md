@@ -80,6 +80,7 @@ expected = A+6uVB/D7khxQEt8tzgCNjMUC1QtQQd1UF+NCYVYZqE=
 | `referenceText` | string | 是 | 参考文本，open 时为题目，最长 1000 字 |
 | `language` | string | 否 | `en-US` 默认，`en-GB`，`zh-CN`。中文评测要显式传 `zh-CN` |
 | `includeReport` | bool | 否 | 生成 AI 报告，`report` 另含整体点评 `summary` 与改进建议 `suggestions`，默认 false |
+| `aiReport` | bool | 否 | 是否生成 AI 分析，默认 true，2026-12-29 起。只要分数时传 false，分数与逐字明细不变，见 3.4 节 |
 | `includeStandardAudio` | bool | 否 | 返回标准示范音地址，默认 false |
 | `includeAsrText` | bool | 否 | 返回识别文本，默认 false |
 | `slack` | double | 否 | 松紧度，取值 -1 到 1，默认 0 |
@@ -115,7 +116,7 @@ expected = A+6uVB/D7khxQEt8tzgCNjMUC1QtQQd1UF+NCYVYZqE=
 
 ### 3.2 声通兼容接口
 
-`POST /{coreType}`，路径取声通命名，已注册 `word.eval`，`word.eval.pro`，`sent.eval`，`sent.eval.pro`，`para.eval`，`alpha.eval`，`word.eval.cn`，`sent.eval.cn`，`para.eval.cn`，`pinyin`，`open.eval.cn`。`multipart/form-data`，`audio` 为文件段，业务参数为文本段，使用声通参数名：`refText`，`language`，`refPinyin`，`agegroup`，`scale`，`precision`，`slack`，`paragraph_need_word_score`，`phoneme_output`，`attachAudioUrl`，`dict_type`，`dict_dialect`，`customized_lexicon`，`customized_pron`，`output_rawtext`，`readtype_diagnosis` 等。另可带文本段 `request`，内容为 JSON，其顶层标量字段并入业务参数。兼容接口必须带 `X-App-Key`。
+`POST /{coreType}`，路径取声通命名，已注册 `word.eval`，`word.eval.pro`，`sent.eval`，`sent.eval.pro`，`para.eval`，`alpha.eval`，`word.eval.cn`，`sent.eval.cn`，`para.eval.cn`，`pinyin`，`open.eval.cn`。`multipart/form-data`，`audio` 为文件段，业务参数为文本段，使用声通参数名：`refText`，`language`，`refPinyin`，`agegroup`，`scale`，`precision`，`slack`，`paragraph_need_word_score`，`phoneme_output`，`attachAudioUrl`，`dict_type`，`dict_dialect`，`customized_lexicon`，`customized_pron`，`output_rawtext`，`readtype_diagnosis`，`ai_report` 等。另可带文本段 `request`，内容为 JSON，其顶层标量字段并入业务参数。兼容接口必须带 `X-App-Key`。
 
 成功时返回声通风格结果 `{"recordId": ..., "eof": 1, "result": {...}}`，`result` 内的字段与 3.1 节一致，段落题按 `paragraph_need_word_score` 决定是否带逐词详情。请求带 `attachAudioUrl=1` 时顶层另有 `audioUrl`，为录音下载地址，保留 7 天，同一个幂等键重放时地址不变。兼容接口不返回示范音，服务端也不合成。固定内容题型的 `words` 只含参考文本里的字词，请求带 `readtype_diagnosis=1` 时另含增读与重复读，`readType` 分别为 1 与 3。
 
@@ -139,6 +140,15 @@ expected = A+6uVB/D7khxQEt8tzgCNjMUC1QtQQd1UF+NCYVYZqE=
 - `wsFirstAudioAt` 只在实时评测出现，是这一轮第一个音频帧到达服务端的时刻。
 - 不带 `timing=1` 时结果不变。错误帧不带 `timing`，重放结果带首次评测的 `timing`。客户端应忽略不认识的键。
 
+### 3.4 关闭 AI 分析
+
+只要分数，不需要文字点评时，原生接口传 `aiReport` 为 false，兼容接口传 `ai_report=0`，整段评测与实时评测都可用。分数与逐字明细不变，不传时与之前相同，其他取值按不传处理。
+
+- 字词，句子，段落等朗读类题型先返回分数，AI 终稿在返回之后才生成。关闭后不再生成，评测返回的用时不变，报告查询只有按规则生成的即时稿。
+- 开放题的点评与分数由同一次模型调用给出，关闭后给完分数就停，一般返回更快。回答很短，或几乎照念题目时，用时不变。`feedback` 的 `strengths`，`weaknesses` 与 `suggestions` 为空，没有检测到语音等说明照常给出，`openTaskAudit.refKind` 可能缺省。
+- 连读题不写点评，返回更快。
+- 报告的 `reportSlots` 与 `reportTemplate` 不再起作用，长度上限照旧校验。
+
 ## 4 语音合成与报告
 
 ### 4.1 语音合成
@@ -160,7 +170,7 @@ voice 英文取 `female` 或 `male`，中文取 `xiaoyan` 女声或 `xiaofeng` �
 | `recordId` | 记录号 |
 | `score` | 评测分数，字段与评测结果的 `result` 一致 |
 | `report` | 报告：`summary` 总评，`dimensions` 分维点评，`dimensionSuggestions` 分维建议，`suggestions` 提升建议，`skillInsights` 内在技巧观察，每条带 `confidence`，取 `low`，`medium`，`high`，只作教学参考，不计分 |
-| `reportStatus` | `final` 为 AI 终稿。`pending` 为即时稿，AI 终稿还在生成，稍后再查。`instant` 为即时稿，AI 终稿没有生成出来，不会再变。`none` 为本次评测没有报告 |
+| `reportStatus` | `final` 为 AI 终稿。`pending` 为即时稿，AI 终稿还在生成，稍后再查。`instant` 为即时稿，不会再变，AI 终稿没有生成出来，或评测时关了 AI 分析。`none` 为本次评测没有报告 |
 | `timing` | 声通兼容评测才有，字段同兼容评测结果的 `timing`，另有 `channel`，取 `rest` 或 `ws`，保留 7 天 |
 
 AI 终稿在评测返回之后生成，中文与英文一般约 4 秒就绪，`reportStatus` 为 `pending` 时隔 1 秒再查。英文题的 `report` 用英文写，维度为完整度，准确度，流利度，朗读技巧四项，`report.i18n.zh` 另有同样结构的中文版。开放题的点评在 `score.feedback`，随评测结果同步给出，`reportStatus` 恒为 `final`。评测结果 `compositeReport` 里的各项建议是评测当时的即时稿，以 AI 终稿的 `report` 为准。

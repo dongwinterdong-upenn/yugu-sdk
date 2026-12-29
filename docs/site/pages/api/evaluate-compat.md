@@ -41,6 +41,7 @@ path: /{coreType}
 | `paragraph_need_word_score` | string | 否 | 段落题是否返回逐字或逐词详情，`1` 或 `0` |
 | `phoneme_output` | string | 否 | 音素级输出，`1` 或 `0` |
 | `attachAudioUrl` | string | 否 | `1` 时返回体顶层带录音下载地址 `audioUrl`，保留 7 天 |
+| `ai_report` | string | 否 | `0` 时关闭 AI 分析，只要分数时用，分数不变，默认 `1`，见[关闭 AI 分析](page:core-types#关闭-ai-分析) |
 | `dict_type`，`dict_dialect`，`customized_lexicon`，`customized_pron` | string | 否 | 词典与自定义发音，原样传给评测引擎，`dict_dialect` 取 `en_br` 或 `en_us` |
 | `output_rawtext` | string | 否 | 原文输出，`1` 或 `0` |
 | `readtype_diagnosis` | string | 否 | `1` 时 `words` 另含增读与重复读，默认只含参考文本里的字词，标识，排序与时间区间见[增读与重复读](page:api-results#增读与重复读) |

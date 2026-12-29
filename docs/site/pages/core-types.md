@@ -27,11 +27,36 @@
 | 段落逐字或逐词详情 | `paragraphNeedWordScore` | `paragraph_need_word_score` | 1 或 0 |
 | 音素输出 | `phonemeOutput` | `phoneme_output` | 布尔值或 1 与 0 |
 | 详细报告 | `includeReport` | 无 | 默认 false |
+| AI 分析 | `aiReport` | `ai_report` | 默认生成，原生传 false，兼容传 0 时关闭，见[关闭 AI 分析](#关闭-ai-分析) |
 | 识别文本 | `includeAsrText` | 无 | 默认 false |
 | 标准示范音 | `includeStandardAudio` | 无 | 默认 false |
 | 录音地址 | 无 | `attachAudioUrl` | 1 时返回录音下载地址，保留 7 天 |
 
 `precision` 当前不改变返回粒度，设置后结果带一条说明此事的警告。英文评测设置 `scale` 时发音分会失真，`scale` 不大于 11 时发音分为 0，结果同样带警告，英文评测暂用默认分制，在调用方换算。字段的完整定义见[原生整段评测](page:api-evaluate)与[声通兼容整段评测](page:api-evaluate-compat)。
+
+## 关闭 AI 分析
+
+只要分数，不需要文字点评时，可以关闭 AI 分析。分数与逐字明细不变，各题型的返回用时如下。
+
+| 题型 | 关闭后 | 返回用时 |
+|---|---|---|
+| 字词，句子，段落，字母，拼音 | 不再生成 AI 终稿 | 不变，AI 终稿本来就在返回分数之后才生成 |
+| 开放题 | 只给分数，`feedback` 三项为空 | 一般缩短，省去写点评的时间。回答很短，或几乎照念题目时不变 |
+| 连读 | 不写点评 | 缩短，省去写点评的时间 |
+
+原生接口在 `config` 里传 `aiReport`，值为 false。声通兼容接口传 `ai_report`，值为 0。两个声通平替用自定义参数传，不用升级 SDK。
+
+```java
+// 安卓平替
+ArrayList<CustomParam> params = new ArrayList<>();
+params.add(new CustomParam("ai_report", 0));
+setting.setNewParams(params);
+```
+
+```objc
+// iOS 平替
+config.customParams = @{@"ai_report": @0};
+```
 
 ## 各模式的取分字段
 

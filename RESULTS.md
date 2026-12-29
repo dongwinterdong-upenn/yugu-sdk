@@ -84,7 +84,7 @@ SDK 结果模型的总分访问器在 connected 模式下取 `connected_overall`
 | `languageUse` | object | 语言运用：`overall`，`grammar` 语法，`vocabulary` 词汇 |
 | `delivery` | object | 表达：`overall`，`fluency`，`pronunciation`，`speech_rate` 每秒字数或词数，`speech_rate_label`，`n_pauses`，`longest_pause_s` |
 | `transcript` | string | 识别文本 |
-| `feedback` | object | 点评：`strengths`，`weaknesses`，`suggestions` |
+| `feedback` | object | 点评：`strengths`，`weaknesses`，`suggestions`。评测时关了 AI 分析的，三项为空 |
 | `openTaskAudit` | object | 念题，空话，跑题等审计标记，命中时总分封顶 |
 | `audioQuality` | object | `mos` 音质分，`quality` |
 | `taskType` | string | picture，situational，free |

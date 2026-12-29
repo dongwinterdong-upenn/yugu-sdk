@@ -2,6 +2,13 @@
 
 格式参照 Keep a Changelog，版本号规则见 `COMPATIBILITY.md`。各端的详细变更见各端目录下的 CHANGELOG.md。
 
+## 平台更新，2026-12-29
+
+各端 SDK 版本不变。
+
+### 新增
+- 评测新增参数，可以关闭 AI 分析，原生接口为 `aiReport`，声通兼容接口为 `ai_report`。分数不变，开放题与连读一般返回更快，见 `CONTRACT.md` 3.4 节。
+
 ## 版本 `2.3.0`，2026-10-14
 
 安卓 `com.stkouyu` 与 iOS `STKouyuEngine` 两个声通平替发 `2.3.0`，其余各端版本不变。
