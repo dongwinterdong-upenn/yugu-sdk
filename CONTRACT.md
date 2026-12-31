@@ -144,7 +144,7 @@ expected = A+6uVB/D7khxQEt8tzgCNjMUC1QtQQd1UF+NCYVYZqE=
 
 只要分数，不需要文字点评时，原生接口传 `aiReport` 为 false，兼容接口传 `ai_report=0`，整段评测与实时评测都可用。分数与逐字明细不变，不传时与之前相同，其他取值按不传处理。
 
-- 字词，句子，段落等朗读类题型先返回分数，AI 终稿在返回之后才生成。关闭后不再生成，评测返回的用时不变，报告查询只有按规则生成的即时稿。
+- 字词，句子，段落等朗读类题型先返回分数，AI 终稿在返回之后才生成。关闭后不再生成，评测返回的用时不变。返回结果与报告查询里也不再有点评文字，字段保留，内容为空，2026-12-31 起：`report` 的 `summary`，`dimensions`，`suggestions`，`dimensionSuggestions`，`dimensionEvidence`，`skillInsights`，`i18n`，以及 `compositeReport` 里以 `Suggest` 结尾的几项。
 - 开放题的点评与分数由同一次模型调用给出，关闭后给完分数就停，一般返回更快。回答很短，或几乎照念题目时，用时不变。`feedback` 的 `strengths`，`weaknesses` 与 `suggestions` 为空，没有检测到语音等说明照常给出，`openTaskAudit.refKind` 可能缺省。
 - 连读题不写点评，返回更快。
 - 报告的 `reportSlots` 与 `reportTemplate` 不再起作用，长度上限照旧校验。
@@ -170,7 +170,7 @@ voice 英文取 `female` 或 `male`，中文取 `xiaoyan` 女声或 `xiaofeng` �
 | `recordId` | 记录号 |
 | `score` | 评测分数，字段与评测结果的 `result` 一致 |
 | `report` | 报告：`summary` 总评，`dimensions` 分维点评，`dimensionSuggestions` 分维建议，`suggestions` 提升建议，`skillInsights` 内在技巧观察，每条带 `confidence`，取 `low`，`medium`，`high`，只作教学参考，不计分 |
-| `reportStatus` | `final` 为 AI 终稿。`pending` 为即时稿，AI 终稿还在生成，稍后再查。`instant` 为即时稿，不会再变，AI 终稿没有生成出来，或评测时关了 AI 分析。`none` 为本次评测没有报告 |
+| `reportStatus` | `final` 为 AI 终稿。`pending` 为即时稿，AI 终稿还在生成，稍后再查。`instant` 为即时稿，不会再变，AI 终稿没有生成出来，或评测时关了 AI 分析，后一种只有分数，点评文字为空。`none` 为本次评测没有报告 |
 | `timing` | 声通兼容评测才有，字段同兼容评测结果的 `timing`，另有 `channel`，取 `rest` 或 `ws`，保留 7 天 |
 
 AI 终稿在评测返回之后生成，中文与英文一般约 4 秒就绪，`reportStatus` 为 `pending` 时隔 1 秒再查。英文题的 `report` 用英文写，维度为完整度，准确度，流利度，朗读技巧四项，`report.i18n.zh` 另有同样结构的中文版。开放题的点评在 `score.feedback`，随评测结果同步给出，`reportStatus` 恒为 `final`。评测结果 `compositeReport` 里的各项建议是评测当时的即时稿，以 AI 终稿的 `report` 为准。

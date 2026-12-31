@@ -25,7 +25,7 @@ SDK 结果模型的总分访问器在 connected 模式下取 `connected_overall`
 | `fluency` | number | 流利度 |
 | `integrity` | number | 完整度，漏读越多越低 |
 | `rhythm` | number | 韵律 |
-| `tone` | number | 中文声调分，英文为 0 |
+| `tone` | number | 中文声调分，英文为 0。漏读多时按读到的比例折算，见表后 |
 | `rear_tone` | string | 句末语调，rise，fall，flat |
 | `speed` | number | 语速，中文为字每分钟，英文为词每分钟 |
 | `duration` | string | 音频时长，单位秒 |
@@ -33,6 +33,8 @@ SDK 结果模型的总分访问器在 connected 模式下取 `connected_overall`
 | `words` | array | 逐字或逐词详情，见下表 |
 | `sentences` | array | 分句结果，段落题逐句给出 `sentence`，`index`，`overall`，`scores`，`span`，`paragraphNeedWordScore` 为 1 时带 `details` 逐词详情。参考文本只有一句时同样给出一个分句，分数与段落相同 |
 | `compositeReport` | object | 维度细分，例如 `emotionScore`，`stopConnScore`，`stressScore`，`intonationScore`，`nasalsScore` |
+
+中文的声调，平翘舌，前后鼻音，声母，韵母几项按读到的字打分，再按读到的比例折算，2026-12-31 起。读到 80% 以上不折，读错的字也算读到。没有读，读的不是题目内容，或者读对的字不超过 15% 时为 0。此前的评测记录保持当时返回的分数。
 
 `words` 每一项：
 
