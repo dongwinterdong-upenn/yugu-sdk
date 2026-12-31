@@ -179,7 +179,7 @@ def s_success_envelope(c):
         c(e["idempotencyKey"] == r["tokenId"], "Idempotency-Key is the tokenId")
         c(e.get("fields") == {"refText": "今天天气很好", "phoneme_output": "1"}, "form fields %r" % e.get("fields"))
         c(e["contentType"].startswith("multipart/form-data; boundary=----YuguSTCompat"), "multipart content type")
-        c(e["userAgent"] == "yugu-ios-stcompat-sdk/2.3.0", "User-Agent %r" % e["userAgent"])
+        c(e["userAgent"] == "yugu-ios-stcompat-sdk/2.4.0", "User-Agent %r" % e["userAgent"])
     b = billing()
     c(b["billed"] == 1 and b["byKey"].get(r["tokenId"]) == 1, "billed once %r" % b)
 
@@ -955,7 +955,7 @@ def s_tts(c):
     if e:
         c(e[0]["idempotencyKey"] == r["idempotencyKey"], "Idempotency-Key sent")
         c(e[0]["contentType"] == "application/json; charset=utf-8", "JSON body %r" % e[0]["contentType"])
-        c(e[0]["userAgent"] == "yugu-ios-stcompat-sdk/2.3.0", "User-Agent %r" % e[0]["userAgent"])
+        c(e[0]["userAgent"] == "yugu-ios-stcompat-sdk/2.4.0", "User-Agent %r" % e[0]["userAgent"])
         c(e[0]["bytes"] == len(json.dumps(req, ensure_ascii=False, separators=(",", ":")).encode("utf-8")),
           "the body as built")
     b = billing()
@@ -1046,7 +1046,7 @@ def s_report(c):
     e = mock_log()
     c([(x["method"], x["path"], x["idempotencyKey"]) for x in e] == [("GET", "/api/v1/report/eval_abc123", None)],
       "one GET without a key %r" % e)
-    c(e and e[0]["userAgent"] == "yugu-ios-stcompat-sdk/2.3.0", "User-Agent")
+    c(e and e[0]["userAgent"] == "yugu-ios-stcompat-sdk/2.4.0", "User-Agent")
     c(billing()["billed"] == 0, "a lookup is not billed")
     # the recordId is trimmed and percent-encoded as one path segment
     r = api("--report", "  eval_a b  ")

@@ -1,6 +1,6 @@
 //
 //  YuguCompat.h
-//  STKouyuEngine 平替层（优谷雅言）的扩展配置，语音合成与报告查询
+//  STKouyuEngine 平替层（优谷雅言）的扩展配置，评测失败的回调，语音合成与报告查询
 //
 //  声通原有接口之外的配置与接口全部集中在本头文件，不改变 KYTestEngine 等原有声明。
 //  Objective-C：#import <STKouyuEngine/YuguCompat.h> 或 @import STKouyuEngine.YuguCompat;
@@ -11,6 +11,8 @@
 //
 
 #import <Foundation/Foundation.h>
+#import "KYTestConfig.h"
+#import "KYTestEngine.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -26,10 +28,10 @@ typedef NS_ENUM(NSInteger, YuguCompatLogLevel) {
 /// 平替层的扩展配置与版本信息。所有方法线程安全，设置在下一次评测生效。
 @interface YuguCompat : NSObject
 
-/// "2.3.0"
+/// "2.4.0"
 @property (class, nonatomic, readonly, copy) NSString *sdkVersion;
 
-/// User-Agent，"yugu-ios-stcompat-sdk/2.3.0"
+/// User-Agent，"yugu-ios-stcompat-sdk/2.4.0"
 @property (class, nonatomic, readonly, copy) NSString *userAgent;
 
 /// 默认平台地址 https://open.shengzhiai.com
@@ -80,6 +82,36 @@ typedef NS_ENUM(NSInteger, YuguCompatLogLevel) {
 /// 2.3.0 已停录或以 audioPath 开始，还没有回调结果的评测次数，全部 KYTestEngine 实例合计。
 /// 结果回调开始之前减一，cancelEngine 与 deleteEngine 取消的评测随即不再计入。C 接口的评测不计入。
 @property (class, nonatomic, readonly) NSInteger pendingEvaluations;
+
+@end
+
+// ------------------------------------------------------------------ 评测失败的回调（2.4.0）
+
+/// 评测失败的回调。主线程，每次评测至多一次。
+/// errId：错误码，含义见 README 的错误 JSON 与 errId 一节，例如 20009 为网络或服务暂时不可用，
+///        60005 为录音不足 1 秒，40902 为套餐额度与账户余额不足。
+/// error：错误说明，供日志与排查使用，可能含技术细节，给用户看的提示语按 errId 选。
+/// json：错误 JSON，含 tokenId，errId，error，eof 与 applicationId，与结果回调收到的错误 JSON 是同一段文字。
+typedef void (^YuguScoreFailBlock)(NSInteger errId, NSString *error, NSString *json);
+
+@interface KYTestConfig (YuguCompat)
+
+/// 评测失败的 block，默认 nil。设置后本次评测的失败只交给它，testResultBlock 与 onScoreBlock 只收结果
+/// 与朗读进度。网络与服务端的临时故障在自动重试用尽之后才算失败。回调时引擎已空闲，可以在其中开始下一次
+/// 评测。开始评测时读取。不设置时错误 JSON 照旧交给 testResultBlock 与 onScoreBlock。
+/// 录音未能开始（60004）与引擎正忙（60008）仍由 finishBlock 与 onStartFailBlock 收到。
+@property (nonatomic, copy, nullable) YuguScoreFailBlock onScoreFailBlock;
+
+@end
+
+/// 带失败回调的代理。遵循它的对象照常赋给 KYTestEngine 的 delegate。
+@protocol YuguTestEngineDelegate <KYTestEngineDelegate>
+@optional
+
+/// 评测失败。实现后失败只到这里，kyTestEngineDidScore: 只收结果与朗读进度，参数同 YuguScoreFailBlock。
+/// 与 onScoreFailBlock 相互独立，同时设置时两者各收到一次。
+/// Swift：func kyTestEngineDidScoreFail(_ errId: Int, error: String, json: String)
+- (void)kyTestEngineDidScoreFail:(NSInteger)errId error:(NSString *)error json:(NSString *)json;
 
 @end
 

@@ -132,5 +132,31 @@ FOUNDATION_EXPORT NSString *_Nullable YGSTCheckReportPartial(NSString *baseURL, 
 /// callback per route. Returns every difference.
 FOUNDATION_EXPORT NSString *_Nullable YGSTCheckEndingsWithPlainCallbacks(NSString *baseURL, NSString *specDir,
                                                                          NSTimeInterval timeout);
+/// 2.4.0, the same endings for an app that takes failures through onScoreFailBlock, through
+/// kyTestEngineDidScoreFail:error:json: or both: every failure once in the new callback in place of the old
+/// one, with errId, error and json, everything else as without them.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckEndingsWithFailureCallbacks(NSString *baseURL, NSString *specDir,
+                                                                           NSTimeInterval timeout);
+/// 2.4.0: the platform answers 50200 on all three connections. The failure is with the app in the turn of the
+/// main queue that follows the WARN line "realtime evaluation failed", with the platform's text.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckLoggedFailureIsCalledBackAtOnce(NSString *baseURL, NSString *specDir,
+                                                                               NSTimeInterval timeout);
+/// 2.4.0: an evaluation started from within the failure callback, block or delegate, gets its result.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckNextStartFromTheFailure(NSString *baseURL, NSString *specDir,
+                                                                       NSTimeInterval timeout);
+/// 2.4.0 with maxPendingEvaluations 3: the second of three evaluations fails, its own onScoreFailBlock alone
+/// is told, the delegate hears two results and one failure.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckFailureAmongPending(NSString *baseURL, NSString *specDir,
+                                                                   NSTimeInterval timeout);
+/// 2.4.0: cancelEngine or deleteEngine before the last connection, or while the failure is on its way to the
+/// main thread: no failure callback.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckCancelledFailureIsSilent(NSString *baseURL, NSString *specDir,
+                                                                        NSTimeInterval timeout);
+/// 2.4.0: a final, a refused start and an engine released while it evaluates leave one WARN line when the app
+/// has nothing that could be called back, and none when it has.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckFinalWithoutListener(NSString *baseURL, NSString *specDir,
+                                                                    NSTimeInterval timeout);
+/// 2.4.0: the pages of README.md with the shared engine: a result, or for each failure the text for its errId.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckReadmePages(NSString *baseURL, NSString *specDir, NSTimeInterval timeout);
 
 NS_ASSUME_NONNULL_END

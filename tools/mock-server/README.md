@@ -40,7 +40,7 @@ node server.mjs --port 0 --processing-ms 50
 | `ws-kill-after:N` | 收到 N 帧后强断 |
 | `ws-close-after:N` | 收到 N 帧后以 1011 关闭 |
 | `ws-silent:N` | 收到 N 帧后不再应答，整个会话也不回协议层 pong |
-| `ws-error:50200` | 结束时回带错误码的 error 帧 |
+| `ws-error:50200:message=xxx` | 结束时回带错误码的 error 帧，`message` 可省略 |
 | `ws-delay-result:3000` | 终评延迟 |
 | `ws-refuse` | 握手返回 503 |
 | `progress-mismatch:I` | 朗读进度里第 I 个单位已读但未对上 |

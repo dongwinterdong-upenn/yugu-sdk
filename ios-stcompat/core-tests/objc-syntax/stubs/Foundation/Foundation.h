@@ -174,11 +174,13 @@ typedef NS_OPTIONS(NSUInteger, NSStringCompareOptions) {
 - (BOOL)hasSuffix:(NSString *)str;
 - (BOOL)containsString:(NSString *)str;
 - (NSString *)substringToIndex:(NSUInteger)to;
+- (NSString *)substringFromIndex:(NSUInteger)from;
 - (NSString *)stringByReplacingOccurrencesOfString:(NSString *)target withString:(NSString *)replacement;
 - (NSString *)stringByReplacingOccurrencesOfString:(NSString *)target
                                         withString:(NSString *)replacement
                                            options:(NSStringCompareOptions)options
                                              range:(NSRange)searchRange;
+- (NSRange)rangeOfString:(NSString *)searchString;
 - (NSRange)rangeOfString:(NSString *)searchString options:(NSStringCompareOptions)mask range:(NSRange)rangeOfReceiverToSearch;
 - (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)searchSet;
 @property (readonly) double doubleValue;
@@ -240,10 +242,12 @@ typedef NS_OPTIONS(NSUInteger, NSStringCompareOptions) {
 + (instancetype)array;
 + (instancetype)arrayWithObjects:(const ObjectType __unsafe_unretained[])objects count:(NSUInteger)cnt;
 - (ObjectType)objectAtIndexedSubscript:(NSUInteger)idx;
+- (BOOL)containsObject:(ObjectType)anObject;
 - (NSUInteger)indexOfObject:(ObjectType)anObject;
 - (NSUInteger)indexOfObjectIdenticalTo:(ObjectType)anObject;
 - (NSArray<ObjectType> *)subarrayWithRange:(NSRange)range;
 - (BOOL)isEqualToArray:(NSArray<ObjectType> *)otherArray;
+- (NSArray<ObjectType> *)arrayByAddingObject:(ObjectType)anObject;
 - (NSArray<ObjectType> *)arrayByAddingObjectsFromArray:(NSArray<ObjectType> *)otherArray;
 - (NSString *)componentsJoinedByString:(NSString *)separator;
 @end

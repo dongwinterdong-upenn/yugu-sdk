@@ -16,6 +16,98 @@ import STKouyuEngine.YuguCompat
 import STKouyuEngineObjCSupport
 import XCTest
 
+#if canImport(UIKit)
+import UIKit
+#else
+/// macOS has no UIKit: what the pages of README.md use of a view controller.
+class UIViewController: NSObject {
+    func viewDidLoad() {}
+}
+#endif
+
+/// What the pages below show, in order.
+private var shown: [String] = []
+
+extension UIViewController {
+    fileprivate func showResult(_ json: String) { shown.append(json.contains("\"recordId\":\"eval_") ? "result" : json) }
+    fileprivate func showMessage(_ message: String) { shown.append(message) }
+}
+
+// The Swift code of README.md, 生命周期示例 and 评测失败的回调, word for word, as an app would paste it.
+// EvaluationEndingTests.testReadmeCodeIsTheCompiledCode compares the two.
+
+func messageOf(_ errId: Int, _ error: String) -> String {
+    switch errId {
+    case 20009: return "网络或服务暂时不可用，请稍后再试"
+    case 60002, 60005: return "录音太短，请重新录音"
+    case 40902: return error // 额度用完或套餐到期，平台给出的说明可以直接显示
+    default: return "评测失败，请再试一次，错误码 \(errId)"
+    }
+}
+
+class ReadingViewController: UIViewController {
+    let engine = KYTestEngine.sharedInstance()!
+
+    // 进入评测页面时调用一次
+    func openEngine() {
+        let config = KYStartEngineConfig()
+        config.appKey = "优谷雅言 appKey"
+        config.secretKey = "优谷雅言 secretKey"
+        engine.initEngine(KY_CloudEngine, startEngineConfig: config) { ok, message in
+            print(ok, message ?? "") // 失败的原因为 appKey 为空，地址不合法等
+        }
+    }
+
+    // 每道题开始时调用
+    func startItem(refText: String) {
+        let test = KYTestConfig()
+        test.coreType = KYTestType_Sentence_Cn
+        test.refText = refText
+        test.duration = 15000
+        test.onScoreFailBlock = { [weak self] errId, error, json in
+            print("评测失败", json)
+            self?.showMessage(messageOf(errId, error)) // 见“评测失败的回调”一节
+        }
+        engine.start(with: test, onStart: nil,
+                     onStartFail: { reason in
+                         print(reason ?? "") // 没有录音权限，上一题还没有返回结果等
+                     },
+                     onPause: nil, onTick: nil, onRecording: nil,
+                     onRecordEnd: {
+                         // 录音结束，等待结果
+                     },
+                     onScoreBlock: { [weak self] json in
+                         self?.showResult(json ?? "") // 评测结果，见“结果 JSON”一节
+                     },
+                     finish: nil)
+    }
+
+    // 学生读完时调用，之后等待 onScoreBlock 或 onScoreFailBlock
+    func stopItem() {
+        engine.stop()
+    }
+
+    // 离开评测页面时调用，可以重复调用
+    func closeEngine() {
+        engine.delete()
+    }
+}
+
+class ReadingPage: UIViewController, YuguTestEngineDelegate {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        KYTestEngine.sharedInstance()!.delegate = self
+    }
+
+    func kyTestEngineDidScore(_ str: String!) {
+        showResult(str)
+    }
+
+    func kyTestEngineDidScoreFail(_ errId: Int, error: String, json: String) {
+        showMessage(messageOf(errId, error))
+    }
+}
+
 final class SwiftSurfaceTests: XCTestCase {
     func testConfigDefaultsAndTypes() {
         let start = KYStartEngineConfig()
@@ -56,7 +148,7 @@ final class SwiftSurfaceTests: XCTestCase {
         XCTAssertEqual(KY_MultiEngine.rawValue, 2)
         XCTAssertEqual(KYTestType_Wordspell.rawValue, 22)
         XCTAssertEqual(KYCompress_Speex.rawValue, 1)
-        XCTAssertEqual(STKouyuEngineVersionNumber, 2.3)
+        XCTAssertEqual(STKouyuEngineVersionNumber, 2.4)
     }
 
     func testEngineSelectorsCompile() {
@@ -102,26 +194,9 @@ final class SwiftSurfaceTests: XCTestCase {
         _ = engine.inquireProvision({ _ in })
     }
 
-    /// Never called: the Swift example of README.md, word for word.
-    private static func readmeSwiftExample() {
-        let engine = KYTestEngine.sharedInstance()!
-        let config = KYStartEngineConfig()
-        config.appKey = "优谷雅言 appKey"
-        config.secretKey = "优谷雅言 secretKey"
-        engine.initEngine(KY_CloudEngine, startEngineConfig: config) { ok, message in print(ok, message ?? "") }
-
-        let test = KYTestConfig()
-        test.coreTypeNS = "sent.eval"
-        test.refText = "How are you"
-        let tokenId = engine.start(with: test, result: { json in print(json ?? "") }) { ok, str in print(ok, str ?? "") }
-        engine.stop()
-        engine.delete()
-        _ = tokenId
-    }
-
     func testYuguCompatSettings() {
-        XCTAssertEqual(YuguCompat.sdkVersion, "2.3.0")
-        XCTAssertEqual(YuguCompat.userAgent, "yugu-ios-stcompat-sdk/2.3.0")
+        XCTAssertEqual(YuguCompat.sdkVersion, "2.4.0")
+        XCTAssertEqual(YuguCompat.userAgent, "yugu-ios-stcompat-sdk/2.4.0")
         XCTAssertEqual(YuguCompat.defaultBaseURL, "https://open.shengzhiai.com")
         YuguCompat.baseURL = "ftp://nope"
         XCTAssertNil(YuguCompat.baseURL)
@@ -583,6 +658,117 @@ final class EvaluationEndingTests: XCTestCase {
     func testPlainCallbacksAreThoseOf230() throws {
         let (base, spec) = try mock()
         XCTAssertNil(YGSTCheckEndingsWithPlainCallbacks(base, spec, 30))
+    }
+
+    /// The same endings for an app with onScoreFailBlock, with the delegate method, and with both.
+    func testFailuresGoToTheFailureCallbacksOnceAndNothingElseChanges() throws {
+        let (base, spec) = try mock()
+        XCTAssertNil(YGSTCheckEndingsWithFailureCallbacks(base, spec, 30))
+    }
+
+    func testLoggedFailureIsCalledBackAtOnce() throws {
+        let (base, spec) = try mock()
+        XCTAssertNil(YGSTCheckLoggedFailureIsCalledBackAtOnce(base, spec, 30))
+    }
+
+    func testNextEvaluationStartsFromTheFailureCallback() throws {
+        let (base, spec) = try mock()
+        XCTAssertNil(YGSTCheckNextStartFromTheFailure(base, spec, 30))
+    }
+
+    func testFailureAmongPendingEvaluations() throws {
+        let (base, spec) = try mock()
+        XCTAssertNil(YGSTCheckFailureAmongPending(base, spec, 30))
+    }
+
+    func testCancelledEvaluationsHaveNoFailure() throws {
+        let (base, spec) = try mock()
+        XCTAssertNil(YGSTCheckCancelledFailureIsSilent(base, spec, 30))
+    }
+
+    func testFinalWithoutListenerLeavesOneLogLine() throws {
+        let (base, spec) = try mock()
+        XCTAssertNil(YGSTCheckFinalWithoutListener(base, spec, 30))
+    }
+
+    func testSwiftNamesOfTheFailureCallbacks() {
+        let config = KYTestConfig()
+        XCTAssertNil(config.onScoreFailBlock)
+        var heard: [String] = []
+        let block: YuguScoreFailBlock = { (errId: Int, error: String, json: String) in heard.append("\(errId) \(error) \(json)") }
+        config.onScoreFailBlock = block
+        config.onScoreFailBlock?(20009, "text", "{}")
+        XCTAssertEqual(heard, ["20009 text {}"])
+        config.onScoreFailBlock = nil
+        XCTAssertNil(config.onScoreFailBlock)
+        XCTAssertTrue(ReadingPage.instancesRespond(to: #selector(YuguTestEngineDelegate.kyTestEngineDidScoreFail(_:error:json:))))
+    }
+
+    /// The pages of README.md show a result, or the text for the errId, for every item.
+    func testReadmePagesInObjectiveC() throws {
+        let (base, spec) = try mock()
+        XCTAssertNil(YGSTCheckReadmePages(base, spec, 30))
+    }
+
+    func testReadmePagesInSwift() throws {
+        let (base, spec) = try mock()
+        let engine = KYTestEngine.sharedInstance()!
+        let config = KYStartEngineConfig()
+        config.appKey = "mock-app-key"
+        config.secretKey = "mock-secret-key"
+        config.server = base
+        let ready = expectation(description: "init")
+        engine.initEngine(KY_CloudEngine, startEngineConfig: config) { ok, _ in
+            XCTAssertTrue(ok)
+            ready.fulfill()
+        }
+        wait(for: [ready], timeout: 5)
+        shown = []
+        let page = ReadingPage()
+        page.viewDidLoad()
+        for path in [spec + "/fixtures/audio/zh_short.wav", "/nowhere.wav"] {
+            let test = KYTestConfig()
+            test.coreTypeNS = "sent.eval.cn"
+            test.refText = "你好"
+            test.audioPath = path
+            let count = shown.count
+            engine.start(with: test, result: nil, finish: nil)
+            let end = Date(timeIntervalSinceNow: 30)
+            while shown.count == count, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        }
+        engine.delegate = nil
+        engine.delete()
+        XCTAssertEqual(shown, ["result", "评测失败，请再试一次，错误码 60001"])
+        XCTAssertEqual(messageOf(20009, "code=50200"), "网络或服务暂时不可用，请稍后再试")
+        XCTAssertEqual(messageOf(60005, ""), "录音太短，请重新录音")
+        XCTAssertEqual(messageOf(40902, "套餐额度和账户余额均不足"), "套餐额度和账户余额均不足")
+    }
+
+    func testReadmeCodeIsTheCompiledCode() throws {
+        let here = URL(fileURLWithPath: #filePath)
+        let package = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        func squeezed(_ s: String) -> String { s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
+        func text(_ path: String) throws -> String { try String(contentsOf: package.appendingPathComponent(path), encoding: .utf8) }
+        let compiled = [
+            "swift": squeezed(try String(contentsOf: here, encoding: .utf8)),
+            "objc": squeezed(try text("Tests/STKouyuEngineObjCSupport/STKouyuEngineObjCSupport.m")),
+        ]
+        let readme = try text("README.md")
+        var blocks = 0
+        for heading in ["生命周期示例", "评测失败的回调"] {
+            let parts = readme.components(separatedBy: "\n## \(heading)\n")
+            XCTAssertEqual(parts.count, 2, heading)
+            let section = parts.last!.components(separatedBy: "\n## ")[0]
+            // the odd parts lie between an opening and a closing fence: the language, then the code
+            for (i, part) in section.components(separatedBy: "\n```").enumerated() where i % 2 == 1 {
+                var lines = part.components(separatedBy: "\n")
+                let language = lines.removeFirst()
+                let code = squeezed(lines.filter { !$0.hasPrefix("#import") && !$0.hasPrefix("import ") }.joined(separator: "\n"))
+                XCTAssertTrue(compiled[language]?.contains(code) ?? false, "not the code compiled here:\n\(part)")
+                blocks += 1
+            }
+        }
+        XCTAssertEqual(blocks, 6)
     }
 }
 

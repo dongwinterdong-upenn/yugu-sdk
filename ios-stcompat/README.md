@@ -7,7 +7,7 @@ STKouyuEngine 是优谷雅言语音评测 SDK 2.0 的 iOS 声通平替包。已�
 | 项 | 值 |
 |---|---|
 | 包地址 | `https://open.shengzhiai.com/git/stkouyu-ios-compat.git` |
-| 版本 | `2.3.0` |
+| 版本 | `2.4.0` |
 | 产品与模块 | `STKouyuEngine`，Objective-C 实现 |
 | 最低系统 | iOS 12，边录边传与朗读进度需要 iOS 13，另支持 macOS 10.15 供测试使用 |
 | 工具链 | Xcode 15 及更新版本，`swift-tools-version:5.9` |
@@ -24,13 +24,13 @@ STKouyuEngine 是优谷雅言语音评测 SDK 2.0 的 iOS 声通平替包。已�
 
 ### SwiftPM 依赖
 
-在 Xcode 菜单 `File > Add Package Dependencies` 填入包地址 `https://open.shengzhiai.com/git/stkouyu-ios-compat.git`，规则选 `Up to Next Major Version`，起始版本 `2.3.0`，把产品 `STKouyuEngine` 加到应用 target。
+在 Xcode 菜单 `File > Add Package Dependencies` 填入包地址 `https://open.shengzhiai.com/git/stkouyu-ios-compat.git`，规则选 `Up to Next Major Version`，起始版本 `2.4.0`，把产品 `STKouyuEngine` 加到应用 target。
 
 用 `Package.swift` 管理依赖的工程这样写：
 
 ```swift
 dependencies: [
-    .package(url: "https://open.shengzhiai.com/git/stkouyu-ios-compat.git", from: "2.3.0"),
+    .package(url: "https://open.shengzhiai.com/git/stkouyu-ios-compat.git", from: "2.4.0"),
 ],
 targets: [
     .target(name: "App", dependencies: [
@@ -63,54 +63,58 @@ Objective-C：
 
 ```objc
 #import <STKouyuEngine/KYTestEngine.h>
-
-@interface ReadingViewController () <KYTestEngineDelegate>
-@end
+#import <STKouyuEngine/YuguCompat.h>
 
 @implementation ReadingViewController
 
-- (void)setUpEngine {
+// 进入评测页面时调用一次
+- (void)openEngine {
     KYStartEngineConfig *config = [[KYStartEngineConfig alloc] init];
     config.appKey = @"优谷雅言 appKey";
     config.secretKey = @"优谷雅言 secretKey";
-    config.vadEnable = YES;
-    [KYTestEngine sharedInstance].delegate = self;
     [[KYTestEngine sharedInstance] initEngine:KY_CloudEngine
                             startEngineConfig:config
                                   finishBlock:^(BOOL isSuccess, NSString *str) {
-        NSLog(@"init %d %@", isSuccess, str);
+        NSLog(@"init %d %@", isSuccess, str); // 失败的原因为 appKey 为空，地址不合法等
     }];
 }
 
-- (void)startReading {
+// 每道题开始时调用
+- (void)startItem:(NSString *)refText {
+    __weak ReadingViewController *weakSelf = self;
     KYTestConfig *test = [[KYTestConfig alloc] init];
     test.coreType = KYTestType_Sentence_Cn;
-    test.refText = @"今天天气很好";
-    test.duration = 10000;
-    NSString *tokenId = [[KYTestEngine sharedInstance] startEngineWithTestConfig:test result:^(NSString *testResult) {
-        NSData *data = [testResult dataUsingEncoding:NSUTF8StringEncoding];
-        NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
-        if (json[@"errId"]) {
-            NSLog(@"errId %@ %@", json[@"errId"], json[@"error"]);
-        } else {
-            NSLog(@"overall %@", json[@"result"][@"overall"]);
+    test.refText = refText;
+    test.duration = 15000;
+    test.onScoreFailBlock = ^(NSInteger errId, NSString *error, NSString *json) {
+        NSLog(@"评测失败 %@", json);
+        [weakSelf showMessage:MessageOf(errId, error)]; // 见“评测失败的回调”一节
+    };
+    [[KYTestEngine sharedInstance] startEngineWithTestConfig:test
+        onStartBlock:nil
+        onStartFailBlock:^(NSString *failReason) {
+            // 没有录音权限，上一题还没有返回结果等
         }
-    } finishBlock:^(BOOL isSuccess, NSString *str) {
-        NSLog(@"start %d %@", isSuccess, str);
-    }];
-    NSLog(@"tokenId %@", tokenId);
+        onPauseBlock:nil
+        onTickBlock:nil
+        onRecordingBlock:nil
+        onRecordEndBlock:^{
+            // 录音结束，等待结果
+        }
+        onScoreBlock:^(NSString *result) {
+            [weakSelf showResult:result]; // 评测结果，见“结果 JSON”一节
+        }
+        finishBlock:nil];
 }
 
-- (void)stopReading {
-    [[KYTestEngine sharedInstance] stopEngine];   // 结束录音并评测，结果回到 result block
+// 学生读完时调用，之后等待 onScoreBlock 或 onScoreFailBlock
+- (void)stopItem {
+    [[KYTestEngine sharedInstance] stopEngine];
 }
 
-- (void)leavePage {
-    [[KYTestEngine sharedInstance] cancelEngine]; // 放弃本次评测，不再回调
-}
-
-- (void)shutDown {
-    [[KYTestEngine sharedInstance] deleteEngine]; // 释放引擎，可重复调用，之后需要重新 initEngine
+// 离开评测页面时调用，可以重复调用
+- (void)closeEngine {
+    [[KYTestEngine sharedInstance] deleteEngine];
 }
 
 @end
@@ -119,19 +123,59 @@ Objective-C：
 Swift：
 
 ```swift
-let engine = KYTestEngine.sharedInstance()!
-let config = KYStartEngineConfig()
-config.appKey = "优谷雅言 appKey"
-config.secretKey = "优谷雅言 secretKey"
-engine.initEngine(KY_CloudEngine, startEngineConfig: config) { ok, message in print(ok, message ?? "") }
+import STKouyuEngine
+import STKouyuEngine.YuguCompat
 
-let test = KYTestConfig()
-test.coreTypeNS = "sent.eval"
-test.refText = "How are you"
-let tokenId = engine.start(with: test, result: { json in print(json ?? "") }) { ok, str in print(ok, str ?? "") }
-engine.stop()
-engine.delete()
+class ReadingViewController: UIViewController {
+    let engine = KYTestEngine.sharedInstance()!
+
+    // 进入评测页面时调用一次
+    func openEngine() {
+        let config = KYStartEngineConfig()
+        config.appKey = "优谷雅言 appKey"
+        config.secretKey = "优谷雅言 secretKey"
+        engine.initEngine(KY_CloudEngine, startEngineConfig: config) { ok, message in
+            print(ok, message ?? "") // 失败的原因为 appKey 为空，地址不合法等
+        }
+    }
+
+    // 每道题开始时调用
+    func startItem(refText: String) {
+        let test = KYTestConfig()
+        test.coreType = KYTestType_Sentence_Cn
+        test.refText = refText
+        test.duration = 15000
+        test.onScoreFailBlock = { [weak self] errId, error, json in
+            print("评测失败", json)
+            self?.showMessage(messageOf(errId, error)) // 见“评测失败的回调”一节
+        }
+        engine.start(with: test, onStart: nil,
+                     onStartFail: { reason in
+                         print(reason ?? "") // 没有录音权限，上一题还没有返回结果等
+                     },
+                     onPause: nil, onTick: nil, onRecording: nil,
+                     onRecordEnd: {
+                         // 录音结束，等待结果
+                     },
+                     onScoreBlock: { [weak self] json in
+                         self?.showResult(json ?? "") // 评测结果，见“结果 JSON”一节
+                     },
+                     finish: nil)
+    }
+
+    // 学生读完时调用，之后等待 onScoreBlock 或 onScoreFailBlock
+    func stopItem() {
+        engine.stop()
+    }
+
+    // 离开评测页面时调用，可以重复调用
+    func closeEngine() {
+        engine.delete()
+    }
+}
 ```
+
+`cancelEngine` 与 `deleteEngine` 只在离开页面或放弃评测时调用。在 `stopEngine` 之后马上调用时，等待中的结果与失败都不再回调，界面会停在等待状态。
 
 Swift 里的方法名由编译器按头文件推导，与使用声通 framework 时相同。编译器去掉方法名里与类名 `KYTestEngine` 重复的 `Engine`，也去掉参数名末尾的 `Block`，常用方法的 Swift 写法如下：
 
@@ -144,6 +188,97 @@ Swift 里的方法名由编译器按头文件推导，与使用声通 framework 
 | `getEngineStatus` | `getStatus()` |
 
 `onScoreBlock` 保留 `Block`，是编译器的推导结果。上面的示例与全部方法的 Swift 写法都写在 `Tests/STKouyuEngineTests` 里，随测试一起编译。
+
+## 评测失败的回调
+
+`2.4.0` 起，评测失败可以走单独的回调。有 block 与代理两种写法，声明都在 `YuguCompat.h`，原有的接口不变：
+
+1. block 写法：给 `KYTestConfig` 设置 `onScoreFailBlock`。这次评测的失败只到这个 block，`testResultBlock` 与 `onScoreBlock` 只收结果，写法见“生命周期示例”一节。
+2. 代理写法：代理对象遵循 `YuguTestEngineDelegate`，实现 `kyTestEngineDidScoreFail:error:json:`。失败只到这个方法，`kyTestEngineDidScore:` 只收结果。
+
+两种写法相互独立，同时使用时各回调一次，参数相同：
+
+| 参数 | 说明 |
+|---|---|
+| `errId` | 错误码，全部取值见“错误 JSON 与 errId”一节 |
+| `error` | 错误说明，可能含技术细节，用于日志与排查 |
+| `json` | 完整的错误 JSON |
+
+给用户看的提示语按 `errId` 选择：
+
+```objc
+static NSString *MessageOf(NSInteger errId, NSString *error) {
+    switch (errId) {
+        case 20009:
+            return @"网络或服务暂时不可用，请稍后再试";
+        case 60002:
+        case 60005:
+            return @"录音太短，请重新录音";
+        case 40902: // 额度用完或套餐到期，平台给出的说明可以直接显示
+            return error;
+        default:
+            return [NSString stringWithFormat:@"评测失败，请再试一次，错误码 %ld", (long)errId];
+    }
+}
+```
+
+```swift
+func messageOf(_ errId: Int, _ error: String) -> String {
+    switch errId {
+    case 20009: return "网络或服务暂时不可用，请稍后再试"
+    case 60002, 60005: return "录音太短，请重新录音"
+    case 40902: return error // 额度用完或套餐到期，平台给出的说明可以直接显示
+    default: return "评测失败，请再试一次，错误码 \(errId)"
+    }
+}
+```
+
+代理写法：
+
+```objc
+@interface ReadingPage : UIViewController <YuguTestEngineDelegate>
+@end
+
+@implementation ReadingPage
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    [KYTestEngine sharedInstance].delegate = self;
+}
+
+- (void)kyTestEngineDidScore:(NSString *)str {
+    [self showResult:str];
+}
+
+- (void)kyTestEngineDidScoreFail:(NSInteger)errId error:(NSString *)error json:(NSString *)json {
+    [self showMessage:MessageOf(errId, error)];
+}
+
+@end
+```
+
+```swift
+class ReadingPage: UIViewController, YuguTestEngineDelegate {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        KYTestEngine.sharedInstance()!.delegate = self
+    }
+
+    func kyTestEngineDidScore(_ str: String!) {
+        showResult(str)
+    }
+
+    func kyTestEngineDidScoreFail(_ errId: Int, error: String, json: String) {
+        showMessage(messageOf(errId, error))
+    }
+}
+```
+
+- 次数：每次评测最后只有一次回调，成功为 `eof` 等于 1 的结果，失败为失败回调。没有录音权限与引擎正忙时评测没有开始，由 `onStartFailBlock` 与 `finishBlock` 收到，见“回调规则”一节。主动取消的评测没有回调。
+- 时间：录音太短，引擎未初始化等情况在本地就能判断，马上回调。网络或服务暂时不可用时先自动重试 2 次，仍然失败才回调，一般在停止录音后十几秒，长段落更久。一直收不到应答时，每次请求最多等 60 秒，可以用 `serverTimeout` 调短，整次评测最多 300 秒。
+- 线程：在主线程回调。回调时引擎已经空闲，可以在失败回调中直接开始下一次评测。
+- `finishBlock` 只表示开始是否成功。引擎未初始化，内核不支持与 `refText` 为空时，`finishBlock` 收到 NO，失败回调也收到一次，提示语在其中一处给出即可。
+- 不使用这两种写法时，失败照旧以错误 JSON 回到 `testResultBlock`，`onScoreBlock` 与 `kyTestEngineDidScore:`。错误 JSON 有 `errId`，结果 JSON 没有。
 
 ## 评测内核
 
@@ -290,7 +425,7 @@ YuguCompat.throwOnUnsupportedCoreType = YES;
 
 ## 回调规则
 
-全部回调在主线程，按发生顺序回调。一次评测在结果回调里收到一份结果 JSON 或错误 JSON，`realtime_feedback` 为 YES 时在此之前还会收到若干份 `eof` 为 0 的朗读进度 JSON，见朗读进度一节。调用 `cancelEngine` 或 `deleteEngine` 之后这次评测不再有任何回调。结果回调指 `testResultBlock` 或 `onScoreBlock`，同时回调代理的 `kyTestEngineDidScore:`。
+全部回调在主线程，按发生顺序回调。一次评测在结果回调里收到一份结果 JSON 或错误 JSON，`realtime_feedback` 为 YES 时在此之前还会收到若干份 `eof` 为 0 的朗读进度 JSON，见朗读进度一节。调用 `cancelEngine` 或 `deleteEngine` 之后这次评测不再有任何回调。结果回调指 `testResultBlock` 或 `onScoreBlock`，同时回调代理的 `kyTestEngineDidScore:`。设置了 `onScoreFailBlock` 或代理实现了 `kyTestEngineDidScoreFail:error:json:` 时，错误 JSON 改为到失败回调，见“评测失败的回调”一节。
 
 开始成功时 `finishBlock` 收到 YES 与 tokenId，录音与 feed 模式随后回调 `onStartBlock` 与 `kyTestEngineDidRecordStart`。开始失败时 `finishBlock` 收到 NO 与错误 JSON，其余回调与安卓平替层一致：
 
@@ -302,6 +437,8 @@ YuguCompat.throwOnUnsupportedCoreType = YES;
 | refText 为空 | 60006 | 结果回调 |
 | 麦克风不可用或没有录音权限 | 60004 | `onStartFailBlock` 与 `kyTestEngineDidRecordStartFail:` |
 
+使用失败回调时，表中的结果回调指失败回调。只用代理的应用需要传入 `finishBlock`，引擎正忙时的错误 JSON 只到 `finishBlock`。
+
 录音过程的回调：
 
 1. 录音结束时回调 `onRecordEndBlock`，`kyTestEngineDidRecordEnd` 与 `kyTestEngineDidRecordWriteAudioResult:`。音频已在录音过程中上传，随后发出剩余音频与结束帧，等待评测结果。`YuguCompat.streamUpload` 为 NO 时此时整段上传，见边录边传一节。
@@ -309,7 +446,7 @@ YuguCompat.throwOnUnsupportedCoreType = YES;
 3. `vadEnable` 为 YES 时回调 `vad_status` 与 `sound_intensity`。`vad_status` 为 0 表示没开始说话，1 表示说话中，2 表示说话结束。说话后静音达到 `seek` 乘以 10 毫秒即判定结束，录音模式随即结束录音。`soundIntensityEnable` 为 NO 时 `sound_intensity` 为 0，为 YES 时取 0 到 100。
 4. `forceRecord` 为 YES 时 VAD 与 `duration` 都不结束评测。到达 `duration` 时停止录音，保留音频，调用 `stopEngine` 后才上传。
 5. 电话等系统打断录音时回调 `onPauseBlock`，打断结束后继续录音。
-6. `audioPath` 模式开始后立即上传，文件不可读与音频不合格都以错误 JSON 回到结果回调。
+6. `audioPath` 模式开始后立即上传，文件不可读与音频不合格都按评测失败回调。
 
 其他接口：
 
@@ -335,7 +472,7 @@ YuguCompat.throwOnUnsupportedCoreType = YES;
 2. 停录指调用 `stopEngine`，VAD 判定说话结束，到达 `duration` 或 300 秒上限时结束录音。停录处理完毕时回调 `onRecordEndBlock` 与 `kyTestEngineDidRecordEnd`，这一题随即转到后台，`getEngineStatus` 返回 NO，在这两个回调里开始下一题即可立即录音。`stopEngine` 之后马上开始下一题同样可以，平替包先处理完上一题的停录再开始。
 3. 上一题还没有停录时开始评测照旧回调 60008，包括录音中，暂停，等待录音权限，以及设置了 `forceRecord`，录满 `duration` 之后还在等 `stopEngine` 的情况。后台等结果的评测多于 n 次时开始评测同样回调 60008。`finishBlock` 收到 NO 与错误 JSON，带步骤回调的开始方法另在 `onStartFailBlock` 收到 `engine is busy`，代理不回调。
 4. n 为 1 时，一题在后台评测的同时可以录下一题。两题都在等结果时开始第三题回调 60008，其中一题的结果回调之后即可开始。`audioPath` 评测不录音，开始之后即算作后台等结果的评测。
-5. 每次评测有自己的 tokenId，录音文件与网络连接。重试，超时，自动重评，以及结束帧发出之前连接失败时用同一个 tokenId 整段评测，都与一次只做一次评测时相同。开始评测时传入的 block 只收到这一次评测的回调。代理 `kyTestEngineDidScore:` 收到全部评测的结果，结果 JSON 带 `tokenId` 与 `recordId`，按 `tokenId` 对应到题目，错误 JSON 同样带 `tokenId`。
+5. 每次评测有自己的 tokenId，录音文件与网络连接。重试，超时，自动重评，以及结束帧发出之前连接失败时用同一个 tokenId 整段评测，都与一次只做一次评测时相同。开始评测时传入的 block 只收到这一次评测的回调。代理 `kyTestEngineDidScore:` 收到全部评测的结果，结果 JSON 带 `tokenId` 与 `recordId`，按 `tokenId` 对应到题目，错误 JSON 同样带 `tokenId`。设置了 `onScoreFailBlock` 时，每次评测的失败只到自己的 block，代理 `kyTestEngineDidScoreFail:error:json:` 收到全部评测的失败，同样按 `tokenId` 对应。
 6. 朗读进度与一次只做一次评测时相同，回调到这一题的终评为止。停录之后平台补发的句末几个字的进度同样送到这一题，下一题已经开始录音时也一样。各题的进度只回调到这一题开始时传入的 block，代理收到各题的进度，按 `tokenId` 区分。终评回调之后不再回调这一题的进度。
 7. `YuguCompat.pendingEvaluations` 为已停录或以 `audioPath` 开始，还没有回调结果的评测次数，可以用来显示后台还有几题在评测。
 8. `cancelEngine` 取消正在录音的一题与后台等结果的全部评测，之后都不再回调，`pendingEvaluations` 随即回到 0，之后可以照常开始评测。`deleteEngine` 与再次 `initEngine` 同样取消全部评测。
@@ -573,8 +710,8 @@ static void StartReadingWithProgress(UILabel *label) {
 ## 重试与自动重评
 
 1. 每次评测的 tokenId 同时作为请求头 `Idempotency-Key`，重试与自动重评都用同一个 tokenId。平台对同一个 tokenId 只计费一次，重复提交得到第一次的结果。
-2. 网络错误，超时，可重试的 HTTP 状态与可重试的错误码自动重试，一次提交最多 3 次请求，两次重试的间隔约 200 毫秒与 400 毫秒，上下浮动 30%。响应带 `Retry-After` 时至少等待该时长，最多 30 秒。重试与等待限定在一次评测 300 秒的总时限内，下一次重试会越过总时限时不再重试，直接回调错误 JSON。
-3. 400 等不可重试的错误不重试，直接回调错误 JSON。
+2. 网络错误，超时，可重试的 HTTP 状态与可重试的错误码自动重试，一次提交最多 3 次请求，两次重试的间隔约 200 毫秒与 400 毫秒，上下浮动 30%。响应带 `Retry-After` 时至少等待该时长，最多 30 秒。重试与等待限定在一次评测 300 秒的总时限内，下一次重试会越过总时限时不再重试，直接按评测失败回调。
+3. 400 等不可重试的错误不重试，直接按评测失败回调。
 4. `autoRetry` 为 YES 时，错误 JSON 的 errId 落在 `errIds` 里的评测用同一个 tokenId 重新提交，最多 2 次。`errIds` 默认为 `@[@"20009"]`，元素可以是字符串或数字。
 5. `YuguCompat` 可以调整重试次数与总时限。
 
@@ -590,6 +727,7 @@ static void StartReadingWithProgress(UILabel *label) {
 | 证书 | 离线证书 | 不需要证书，证书相关方法返回 YES |
 | 音频地址 | `attachAudioUrl` 返回录音的下载地址 | 同样返回，字段为结果 JSON 末尾的 `audioUrl`，平台保留 7 天，到期删除 |
 | 鉴权 | 可用 `customized_sig` | 一律按 appKey 与 secretKey 签名，`secretKey` 必填 |
+| 失败回调 | 错误 JSON 与结果走同一个回调 | 默认相同，另可设置 `onScoreFailBlock` 或实现 `kyTestEngineDidScoreFail:error:json:` 单独接收，见“评测失败的回调”一节 |
 | 结果 JSON | 声通评测字段 | 外层字段一致，`result` 为优谷雅言评测结果，`details[]` 条目补上 `overall` 与 `pronunciation` |
 | 并发 | 由引擎决定 | 默认一个引擎同一时间只做一次评测，上一次结果回调之前开始新评测回调 60008。`YuguCompat.maxPendingEvaluations` 大于 0 时一题停录之后即可录下一题，前面的评测在后台进行，见回调规则一节的流水线评测 |
 | 录音时长 | 由引擎决定 | 录音与 PCM 流到 300 秒时自动结束，随即评测，音频最大 50 MB，短于 1 秒不上传 |
@@ -619,7 +757,7 @@ static void StartReadingWithProgress(UILabel *label) {
 
 ## 扩展配置
 
-声通接口以外的配置集中在 `YuguCompat.h`，不改变原有声明。
+声通接口以外的配置集中在 `YuguCompat.h`，不改变原有声明。失败回调也在其中，见“评测失败的回调”一节。
 
 ```objc
 #import <STKouyuEngine/YuguCompat.h>
@@ -731,6 +869,7 @@ ReportClient.fromEngine().getReport("eval_3fb45f4c8e71", options: options) { res
 3. 日志不含 secretKey，签名与音频内容，appKey 只记前 4 位。
 4. 应用调用 `KYLog` 的内容写入同一日志。
 5. warn 级别下评测成功时不打印日志。需要看评测各步骤耗时时打开 info 级别，见分段耗时一节。
+6. 评测失败时打印一行 warn 日志，含 `evaluation failed`，errId 与原因，随后在主线程回调。没有 block 也没有代理可以回调时，另有一行 `no listener for the final callback`，写明 tokenId 与 errId。
 
 ### 打开日志
 
@@ -847,6 +986,15 @@ Linux 上的结果截至 2026-10-14，对应 `2.3.0`，沙箱用例截至 2026-1
 ### 收不到朗读进度
 
 依次核对：`realtime_feedback` 为 YES，系统为 iOS 13 或更新版本，评测为录音模式或 16 kHz 16 位单声道 PCM 的 feed 模式，参考文本不为空。条件不满足时平替包照旧整段评测，日志级别为 info 时打印原因。实时连接在结束帧之前失败时进度停止，日志级别为 warn 时打印原因，`stopEngine` 之后照常拿到终评。
+
+### 评测失败后界面没有反馈
+
+评测失败时日志有一行 `evaluation failed`，写明 errId 与原因，随后在主线程回调。界面没有变化时检查这几项：
+
+1. 结果回调里只处理了评测结果。失败时收到的是错误 JSON，没有 `result`。设置 `onScoreFailBlock`，或者先判断 `errId`，写法见“评测失败的回调”一节。
+2. 日志中有 `no listener for the final callback` 一行。开始评测时没有传入 block，代理也没有设置或已经释放。`delegate` 是弱引用，代理对象要由应用持有。
+3. 日志中有 `KYTestEngine released` 一行。应用自己创建的引擎在评测途中释放，改用 `[KYTestEngine sharedInstance]`，或者由页面持有引擎。
+4. 在 `stopEngine` 之后调用过 `cancelEngine`，`deleteEngine` 或 `initEngine`。取消的评测不再回调。
 
 ### 停止录音之后等待时间长
 

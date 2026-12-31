@@ -528,7 +528,7 @@ function wsSession(ws, ctx) {
   let units = null;
   let chinese = true;
   let reported = 0;
-  const [fkind, farg] = (ctx.fault || '').split(':');
+  const [fkind, farg, ftext] = (ctx.fault || '').split(':');
   const realtime = () => params && (truthy(params.realtime_feedback) || (ctx.isNative && truthy(params.realtimeFeedback)));
   // Deterministic progress: one unit per 8000 bytes (0.25 s of 16 kHz PCM16) read and matched.
   // mockFault progress-mismatch:<i> leaves unit i read but not matched, progress-off sends bytes only.
@@ -589,7 +589,11 @@ function wsSession(ws, ctx) {
     if (!params) { send({ event: 'error', message: 'no audio/config' }); return; }
     const buf = Buffer.concat(audio);
     if (buf.length === 0) { send({ event: 'error', message: 'no audio' }); return; }
-    if (fkind === 'ws-error') { send({ event: 'error', code: Number(farg || 50200), message: 'mock upstream error' }); return; }
+    if (fkind === 'ws-error') {
+      const text = ftext && ftext.startsWith('message=') ? decodeURIComponent(ftext.slice(8)) : 'mock upstream error';
+      send({ event: 'error', code: Number(farg || 50200), message: text });
+      return;
+    }
     // Like the platform: the recognition of the last audio still arrives as a progress frame after end.
     if (realtime() && units && units.length > 0) send(progressFrame(buf.length, 1));
     const idemKey = params.idempotencyKey || ctx.url.searchParams.get('idempotencyKey') || null;

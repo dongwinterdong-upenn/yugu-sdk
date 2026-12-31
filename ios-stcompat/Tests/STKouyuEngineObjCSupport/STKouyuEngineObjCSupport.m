@@ -75,11 +75,11 @@ NSString *YGSTCheckConstantsAndLog(void) {
     EXPECT([KY_CloudServer_Gray isEqualToString:@"ws://gray.stkouyu.com:8090"], @"KY_CloudServer_Gray");
     EXPECT(KYLOG_ERROR == 0 && KYLOG_WARN == 1 && KYLOG_INFO == 2 && KYLOG_DEBUG == 3, @"KYLOG values");
     EXPECT([KYEngineCloud isEqualToString:@"cloud"] && [KYEngineNative isEqualToString:@"native"], @"engine names");
-    EXPECT(STKouyuEngineVersionNumber == 2.3, @"version number");
+    EXPECT(STKouyuEngineVersionNumber == 2.4, @"version number");
     EXPECT(strstr((const char *)STKouyuEngineVersionString, "STKouyuEngine") != NULL, @"version string");
-    EXPECT(strstr((const char *)STKouyuEngineVersionString, "yugu-ios-stcompat-2.3.0") != NULL, @"version string 2.3.0");
-    EXPECT([YuguCompat.sdkVersion isEqualToString:@"2.3.0"], @"YuguCompat.sdkVersion");
-    EXPECT([YuguCompat.userAgent isEqualToString:@"yugu-ios-stcompat-sdk/2.3.0"], @"YuguCompat.userAgent");
+    EXPECT(strstr((const char *)STKouyuEngineVersionString, "yugu-ios-stcompat-2.4.0") != NULL, @"version string 2.4.0");
+    EXPECT([YuguCompat.sdkVersion isEqualToString:@"2.4.0"], @"YuguCompat.sdkVersion");
+    EXPECT([YuguCompat.userAgent isEqualToString:@"yugu-ios-stcompat-sdk/2.4.0"], @"YuguCompat.userAgent");
     EXPECT(KY_CloudEngine == 0 && KY_MultiEngine == 2 && KYTestType_Wordspell == 22, @"enum values");
     KYLog(KYLOG_INFO, @"KYLog from the Objective-C checks %d", 1);
     return nil;
@@ -1339,7 +1339,7 @@ static NSString *YGSTTtsChecks(KYTestEngine *engine, NSString *baseURL, NSTimeIn
     EXPECT(posts.count == 1, @"one request (the mock checked its signature)");
     EXPECT(YGSTIsHex32(posts[0][@"idempotencyKey"]), @"a fresh 32 hex Idempotency-Key");
     EXPECT([posts[0][@"contentType"] isEqualToString:@"application/json; charset=utf-8"], posts[0][@"contentType"]);
-    EXPECT([posts[0][@"userAgent"] isEqualToString:@"yugu-ios-stcompat-sdk/2.3.0"], posts[0][@"userAgent"]);
+    EXPECT([posts[0][@"userAgent"] isEqualToString:@"yugu-ios-stcompat-sdk/2.4.0"], posts[0][@"userAgent"]);
     // a retry keeps the key, the caller's key is sent as given
     YGSTMockCall(baseURL, @"POST", @"/__mock/reset", nil, timeout);
     YGSTMockCall(baseURL, @"POST", @"/__mock/faults", @{@"faults" : @[ @{@"match" : @"/api/v1/tts", @"fault" : @"status:503"} ]},
@@ -3011,4 +3011,597 @@ NSString *YGSTCheckEndingsWithPlainCallbacks(NSString *baseURL, NSString *specDi
     }
     [[NSFileManager defaultManager] removeItemAtPath:dir error:NULL];
     return failures.length ? failures : nil;
+}
+
+static NSString *YGSTFailLine(NSString *callback, NSInteger errId, NSString *error, NSString *json) {
+    return [NSString stringWithFormat:@"%@ errId=%ld error=%@ json=%@", callback, (long)errId, error, json];
+}
+
+/// YGSTHeard of an app whose delegate takes failures on their own (YuguTestEngineDelegate).
+@interface YGSTHeardFail : YGSTHeard <YuguTestEngineDelegate>
+@property (nonatomic, copy) void (^whenFailed)(void); // called at the end of a failure callback, block or delegate
+@end
+
+@implementation YGSTHeardFail
+- (void)failed:(NSInteger)errId error:(NSString *)error json:(NSString *)json through:(NSString *)callback {
+    [self hear:YGSTFailLine(callback, errId, error, json)];
+    self.ended = YES;
+    if (self.whenFailed) self.whenFailed();
+}
+- (void)kyTestEngineDidScoreFail:(NSInteger)errId error:(NSString *)error json:(NSString *)json {
+    [self failed:errId error:error json:json through:@"kyTestEngineDidScoreFail:"];
+}
+@end
+
+/// onScoreFailBlock heard by h.
+static YuguScoreFailBlock YGSTHearFail(YGSTHeard *h) {
+    return ^(NSInteger errId, NSString *error, NSString *json) {
+        if ([h isKindOfClass:[YGSTHeardFail class]]) {
+            [(YGSTHeardFail *)h failed:errId error:error json:json through:@"onScoreFailBlock"];
+        } else {
+            [h hear:YGSTFailLine(@"onScoreFailBlock", errId, error, json)];
+            h.ended = YES;
+        }
+    };
+}
+
+/// What 2.4.0 calls back for e when the app takes failures through onScoreFailBlock (block) or the delegate
+/// method (method): the list of 2.3.0 with each failure in the new callback in place of the old one. A start
+/// without testConfig has no onScoreFailBlock, a busy start is no final callback.
+static NSArray<NSString *> *YGSTExpectedWithFail(YGSTEnding *e, BOOL steps, BOOL block, BOOL method) {
+    NSMutableArray<NSString *> *x = [NSMutableArray array];
+    for (NSString *line in YGSTExpectedOf(e, steps)) {
+        NSString *callback = nil;
+        if (block && e.test && ([line hasPrefix:@"onScoreBlock {"] || [line hasPrefix:@"testResultBlock {"])) {
+            callback = @"onScoreFailBlock";
+        }
+        if (method && [line hasPrefix:@"kyTestEngineDidScore: {"]) callback = @"kyTestEngineDidScoreFail:";
+        [x addObject:callback ? YGSTFailLine(callback, e.errId, e.error,
+                                             [line substringFromIndex:[line rangeOfString:@"{"].location])
+                              : line];
+    }
+    return x;
+}
+
+NSString *YGSTCheckEndingsWithFailureCallbacks(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
+    NSString *dir = YGSTNewDirectory();
+    NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
+    NSMutableString *failures = [NSMutableString string];
+    // step-by-step method or result block method, onScoreFailBlock or not, delegate method or not
+    NSArray<NSArray<NSNumber *> *> *apps = @[
+        @[ @YES, @YES, @NO ], @[ @NO, @YES, @NO ], @[ @YES, @NO, @YES ], @[ @NO, @YES, @YES ]
+    ];
+    EXPECT(pcm.length > 64000, @"fixture zh_progress.wav");
+    for (YGSTEnding *e in YGSTEndings(specDir, dir, pcm.length)) {
+        for (NSArray<NSNumber *> *app in apps) {
+            BOOL steps = app[0].boolValue, block = app[1].boolValue, method = app[2].boolValue;
+            YGSTHeard *h = method ? [[YGSTHeardFail alloc] init] : [[YGSTHeard alloc] init];
+            NSArray<NSString *> *got;
+            NSString *what = [NSString stringWithFormat:@"%@, %@%@%@", e.name, steps ? @"onScoreBlock" : @"testResultBlock",
+                                                        block ? @", onScoreFailBlock" : @"",
+                                                        method ? @", kyTestEngineDidScoreFail:" : @""];
+            e.test.onScoreFailBlock = block ? YGSTHearFail(h) : nil;
+            got = YGSTPlay(e, steps, h, baseURL, pcm, dir, timeout);
+            e.test.onScoreFailBlock = nil;
+            YGSTNoteDifference(failures, what, YGSTExpectedWithFail(e, steps, block, method), got);
+            if ((h.progress > 0) != e.test.realtime_feedback) [failures appendFormat:@"\n== %@\n%lu progress callbacks", what, (unsigned long)h.progress];
+        }
+    }
+    [[NSFileManager defaultManager] removeItemAtPath:dir error:NULL];
+    return failures.length ? failures : nil;
+}
+
+/// One evaluation of sent.eval.cn on engine through the step-by-step method, heard by h: the faults for its
+/// connections, the whole recording fed, stopEngine called. Returns the tokenId.
+static NSString *YGSTPlayOnce(KYTestEngine *engine, NSString *base, KYTestConfig *test, NSArray<NSString *> *faults,
+                              NSData *pcm, YGSTHeard *h, NSTimeInterval timeout) {
+    NSMutableArray<NSDictionary *> *queue = [NSMutableArray array];
+    NSString *tokenId;
+    for (NSString *f in faults) [queue addObject:@{@"match" : [@"/" stringByAppendingString:test.coreTypeNS], @"fault" : f}];
+    if (queue.count) YGSTMockCall(base, @"POST", @"/__mock/faults", @{@"faults" : queue}, timeout);
+    tokenId = YGSTHearStart(engine, test, YES, h);
+    YGSTPipeFeedAll(engine, pcm, 0, pcm.length);
+    [engine stopEngine];
+    return tokenId;
+}
+
+/// Turns the main run loop for seconds: whatever is still on its way to the app arrives.
+static void YGSTSettle(NSTimeInterval seconds) {
+    YGSTSpin(^BOOL {
+        return NO;
+    },
+             seconds);
+}
+
+/// What h heard after the recording ended.
+static NSArray<NSString *> *YGSTAfterRecordEnd(YGSTHeard *h) {
+    NSUInteger i = [h.lines indexOfObject:@"onRecordEndBlock"];
+    return i == NSNotFound ? h.lines : [h.lines subarrayWithRange:NSMakeRange(i + 1, h.lines.count - i - 1)];
+}
+
+NSString *YGSTCheckLoggedFailureIsCalledBackAtOnce(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
+    NSString *upstream = @"评分服务暂不可用，未生成报告";
+    NSString *error = [NSString stringWithFormat:@"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 %@ (attempts 3)", upstream];
+    NSString *fault = [@"ws-error:50200:message=" stringByAppendingString:upstream];
+    NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
+    YGSTLineCapture *capture;
+    YGSTHeardFail *h = [[YGSTHeardFail alloc] init];
+    KYTestConfig *test = YGSTPipeStream(@"sent.eval.cn", YES);
+    KYTestEngine *engine;
+    NSString *tokenId, *json;
+    NSArray<NSString *> *logged, *want;
+    __block NSArray<NSString *> *next = nil;
+    YGSTMockCall(baseURL, @"POST", @"/__mock/reset", nil, timeout);
+    engine = YGSTMockEngine(baseURL, timeout);
+    capture = YGSTCaptureLines();
+    engine.delegate = h;
+    test.onScoreFailBlock = YGSTHearFail(h);
+    tokenId = YGSTPlayOnce(engine, baseURL, test, @[ fault, fault, fault ], pcm, h, timeout);
+    logged = @[ @"1 session ", tokenId, @": realtime evaluation failed after 3 connection(s): errId 20009 ", error ];
+    // the main thread waits for the log line, so that everything the SDK posts to it stays queued in order
+    YGSTWaitOffMain(^BOOL {
+        return [capture countWith:logged] > 0;
+    },
+                    timeout);
+    [engine getEngineStatus]; // the engine queue is through with the step that wrote the line
+    dispatch_async(dispatch_get_main_queue(), ^{
+        next = [YGSTAfterRecordEnd(h) copy];
+    });
+    YGSTSpin(^BOOL {
+        return next != nil;
+    },
+             timeout);
+    YGSTSettle(0.3);
+    engine.delegate = nil;
+    [engine deleteEngine];
+    YGSTCaptureEnd();
+    json = [NSString stringWithFormat:@"{\"tokenId\":\"%@\",\"errId\":20009,\"error\":\"%@\",\"eof\":1,\"applicationId\":\"mock-app-key\"}",
+                                      tokenId, error];
+    want = @[
+        @"kyTestEngineDidRecordEnd", @"kyTestEngineDidRecordWriteAudioResult: YES",
+        YGSTFailLine(@"onScoreFailBlock", 20009, error, json), YGSTFailLine(@"kyTestEngineDidScoreFail:", 20009, error, json)
+    ];
+    EXPECT([capture countWith:logged] == 1, YGSTPipeContext(@"no line of the failure", h.lines, nil, capture));
+    EXPECT(([capture countWith:@[ @"1 session ", tokenId, @": realtime reconnect ", upstream ]] == 2),
+           YGSTPipeContext(@"not two reconnects", h.lines, nil, capture));
+    // called back in the turn of the main queue after the log line, then nothing more
+    EXPECT([want isEqualToArray:next], YGSTPipeContext(@"not called back at once", next, nil, capture));
+    EXPECT([want isEqualToArray:YGSTAfterRecordEnd(h)], YGSTPipeContext(@"called back later", h.lines, nil, capture));
+    return nil;
+}
+
+NSString *YGSTCheckNextStartFromTheFailure(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
+    NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
+    for (NSNumber *fromBlock in @[ @YES, @NO ]) {
+        YGSTHeardFail *first = [[YGSTHeardFail alloc] init];
+        YGSTHeard *second = [[YGSTHeard alloc] init];
+        KYTestConfig *test = YGSTPipeStream(@"sent.eval.cn", NO);
+        KYTestEngine *engine;
+        __block NSString *tokenId = nil;
+        YGSTMockCall(baseURL, @"POST", @"/__mock/reset", nil, timeout);
+        engine = YGSTMockEngine(baseURL, timeout);
+        if (fromBlock.boolValue) {
+            test.onScoreFailBlock = YGSTHearFail(first);
+        } else {
+            engine.delegate = first;
+        }
+        first.whenFailed = ^{
+            tokenId = YGSTPlayOnce(engine, baseURL, YGSTPipeStream(@"sent.eval.cn", NO), @[], pcm, second, timeout);
+        };
+        YGSTPlayOnce(engine, baseURL, test, @[ @"ws-error:40902" ], pcm, first, timeout);
+        YGSTSpin(^BOOL {
+            return second.ended;
+        },
+                 timeout);
+        first.whenFailed = nil;
+        engine.delegate = nil;
+        [engine deleteEngine];
+        EXPECT(([second.lines isEqualToArray:@[
+                   [@"finishBlock YES " stringByAppendingString:tokenId ?: @"not started"], @"onStartBlock",
+                   @"onRecordEndBlock", @"onScoreBlock result"
+               ]]),
+               YGSTPipeContext(fromBlock.boolValue ? @"started from onScoreFailBlock" : @"started from the delegate",
+                               [first.lines arrayByAddingObjectsFromArray:second.lines], nil, nil));
+    }
+    return nil;
+}
+
+NSString *YGSTCheckFailureAmongPending(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
+    NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
+    NSString *error = @"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 mock upstream error (attempts 3)";
+    NSArray<NSString *> *types = @[ @"sent.eval.cn", @"para.eval.cn", @"sent.eval.cn" ];
+    NSArray<NSArray<NSString *> *> *faults =
+        @[ @[ @"ws-delay-result:2500" ], @[ @"ws-error:50200", @"ws-error:50200", @"ws-error:50200" ], @[] ];
+    NSMutableArray<YGSTHeard *> *heard = [NSMutableArray array];
+    NSMutableArray<NSString *> *tokens = [NSMutableArray array];
+    YGSTHeardFail *all = [[YGSTHeardFail alloc] init]; // the delegate, which hears every evaluation
+    YGSTLineCapture *capture;
+    KYTestEngine *engine;
+    NSString *json, *failure = nil;
+    NSUInteger i, results = 0;
+    YGSTMockCall(baseURL, @"POST", @"/__mock/reset", nil, timeout);
+    engine = YGSTMockEngine(baseURL, timeout);
+    capture = YGSTCaptureLines();
+    engine.delegate = all;
+    YuguCompat.maxPendingEvaluations = 3;
+    for (i = 0; i < 3; i++) {
+        YGSTHeard *h = [[YGSTHeard alloc] init];
+        KYTestConfig *test = YGSTPipeStream(types[i], NO);
+        test.onScoreFailBlock = YGSTHearFail(h);
+        [heard addObject:h];
+        [tokens addObject:YGSTPlayOnce(engine, baseURL, test, faults[i], pcm, h, timeout)];
+        YGSTSpin(^BOOL {
+            return [h.lines containsObject:@"onRecordEndBlock"];
+        },
+                 timeout);
+    }
+    YGSTSpin(^BOOL {
+        return heard[0].ended && heard[1].ended && heard[2].ended;
+    },
+             timeout);
+    YGSTSettle(0.3);
+    YuguCompat.maxPendingEvaluations = 0;
+    engine.delegate = nil;
+    [engine deleteEngine];
+    YGSTCaptureEnd();
+    json = [NSString stringWithFormat:@"{\"tokenId\":\"%@\",\"errId\":20009,\"error\":\"%@\",\"eof\":1,\"applicationId\":\"mock-app-key\"}",
+                                      tokens[1], error];
+    for (i = 0; i < 3 && !failure; i++) {
+        NSArray<NSString *> *want = @[
+            [@"finishBlock YES " stringByAppendingString:tokens[i]], @"onStartBlock", @"onRecordEndBlock",
+            i == 1 ? YGSTFailLine(@"onScoreFailBlock", 20009, error, json) : @"onScoreBlock result"
+        ];
+        if (![want isEqualToArray:heard[i].lines]) {
+            failure = YGSTPipeContext([NSString stringWithFormat:@"evaluation %lu", (unsigned long)i + 1], heard[i].lines, nil, capture);
+        }
+    }
+    for (NSString *line in all.lines) {
+        if ([line isEqualToString:@"kyTestEngineDidScore: result"]) results++;
+    }
+    if (!failure && (results != 2 || all.lines.count != 9 ||
+                     ![all.lines containsObject:YGSTFailLine(@"kyTestEngineDidScoreFail:", 20009, error, json)])) {
+        failure = YGSTPipeContext(@"the delegate", all.lines, nil, capture);
+    }
+    return failure;
+}
+
+NSString *YGSTCheckCancelledFailureIsSilent(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
+    NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
+    NSArray<NSString *> *busy = @[ @"ws-error:50200", @"ws-error:50200", @"ws-error:50200" ];
+    // cancelled while it waits for the first reconnect, and while the failure is queued for the main thread
+    for (NSString *moment in @[ @"realtime reconnect 1/2", @"realtime evaluation failed after 3 connection(s)" ]) {
+        for (NSNumber *delete in @[ @NO, @YES ]) {
+            YGSTHeardFail *h = [[YGSTHeardFail alloc] init];
+            KYTestConfig *test = YGSTPipeStream(@"sent.eval.cn", NO);
+            YGSTLineCapture *capture;
+            KYTestEngine *engine;
+            NSString *tokenId;
+            NSUInteger seen;
+            YGSTMockCall(baseURL, @"POST", @"/__mock/reset", nil, timeout);
+            engine = YGSTMockEngine(baseURL, timeout);
+            capture = YGSTCaptureLines();
+            engine.delegate = h;
+            test.onScoreFailBlock = YGSTHearFail(h);
+            tokenId = YGSTPlayOnce(engine, baseURL, test, busy, pcm, h, timeout);
+            YGSTWaitOffMain(^BOOL {
+                return [capture countWith:@[ tokenId, moment ]] > 0;
+            },
+                            timeout);
+            [engine getEngineStatus];
+            seen = [capture countWith:@[ tokenId, moment ]];
+            if (delete.boolValue) {
+                [engine deleteEngine];
+            } else {
+                [engine cancelEngine];
+            }
+            YGSTSettle(1);
+            YGSTCaptureEnd();
+            engine.delegate = nil;
+            [engine deleteEngine];
+            EXPECT(seen == 1, YGSTPipeContext(moment, h.lines, nil, capture));
+            EXPECT(!h.ended, YGSTPipeContext([@"called back although cancelled at: " stringByAppendingString:moment], h.lines, nil, capture));
+            EXPECT([capture countWith:@[ @"no listener for the final callback" ]] == 0,
+                   YGSTPipeContext(@"a cancelled evaluation has no final callback", h.lines, nil, capture));
+        }
+    }
+    return nil;
+}
+
+NSString *YGSTCheckFinalWithoutListener(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
+    NSString *const none = @"no block was passed and the delegate is nil or implements neither kyTestEngineDidScore: nor "
+                           @"kyTestEngineDidScoreFail:error:json:";
+    NSArray<NSString *> *const line = @[ @"no listener for the final callback" ];
+    NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
+    YGSTHeardFail *h = [[YGSTHeardFail alloc] init];
+    KYTestConfig *noText = YGSTPipeStream(@"sent.eval.cn", NO);
+    YGSTLineCapture *capture;
+    __weak KYTestEngine *released = nil;
+    KYTestEngine *engine;
+    NSString *tokenId, *failure = nil;
+    BOOL logged;
+    noText.refText = @"";
+    YGSTMockCall(baseURL, @"POST", @"/__mock/reset", nil, timeout);
+    engine = YGSTMockEngine(baseURL, timeout);
+
+    // a failure, then a result, with nothing registered: one line each, the failure's with its errId
+    for (NSString *fault in @[ @"ws-error:40902", @"" ]) {
+        NSString *want;
+        capture = YGSTCaptureLines();
+        if (fault.length) {
+            YGSTMockCall(baseURL, @"POST", @"/__mock/faults", @{@"faults" : @[ @{@"match" : @"/sent.eval.cn", @"fault" : fault} ]}, timeout);
+        }
+        tokenId = [engine startEngineWithTestConfig:YGSTPipeStream(@"sent.eval.cn", NO) result:nil finishBlock:nil];
+        YGSTPipeFeedAll(engine, pcm, 0, pcm.length);
+        [engine stopEngine];
+        YGSTSpin(^BOOL {
+            return [capture countWith:line] > 0;
+        },
+                 timeout);
+        YGSTSettle(0.2);
+        YGSTCaptureEnd();
+        want = [NSString stringWithFormat:@"1 no listener for the final callback of session %@%@: %@", tokenId,
+                                          fault.length ? @" (errId 40902)" : @"", none];
+        EXPECT([capture countWith:line] == 1 && [capture.lines containsObject:want],
+               YGSTPipeContext(want, @[], nil, capture));
+    }
+
+    // a refused start: silent for the log when finishBlock was told, one line when nothing was passed
+    capture = YGSTCaptureLines();
+    [engine startEngineWithTestConfig:noText result:nil finishBlock:YGSTHearFinish(h)];
+    YGSTSpin(^BOOL {
+        return h.ended;
+    },
+             timeout);
+    YGSTSettle(0.1);
+    EXPECT([capture countWith:line] == 0, YGSTPipeContext(@"finishBlock was told of the refused start", h.lines, nil, capture));
+    tokenId = [engine startEngineWithTestConfig:noText result:nil finishBlock:nil];
+    YGSTSpin(^BOOL {
+        return [capture countWith:line] > 0;
+    },
+             timeout);
+    YGSTCaptureEnd();
+    EXPECT(([capture.lines containsObject:[NSString stringWithFormat:@"1 no listener for the final callback of session %@ (errId 60006): %@",
+                                                                     tokenId, none]]),
+           YGSTPipeContext(@"refused start without blocks", h.lines, nil, capture));
+
+    // a busy start is told to finishBlock and onStartFailBlock only, also when there is a delegate
+    h = [[YGSTHeardFail alloc] init];
+    engine.delegate = h;
+    capture = YGSTCaptureLines();
+    [engine startEngineWithTestConfig:YGSTPipeStream(@"sent.eval.cn", NO) result:nil finishBlock:nil];
+    tokenId = [engine startEngineWithTestConfig:YGSTPipeStream(@"sent.eval.cn", NO) result:nil finishBlock:nil];
+    YGSTSpin(^BOOL {
+        return [capture countWith:line] > 0;
+    },
+             timeout);
+    engine.delegate = nil;
+    [engine deleteEngine];
+    YGSTCaptureEnd();
+    EXPECT(([capture countWith:line] == 1 &&
+            [capture.lines containsObject:[NSString stringWithFormat:@"1 no listener for the final callback of session %@ (errId 60008): "
+                                                                     @"neither finishBlock nor onStartFailBlock was passed, the delegate "
+                                                                     @"is not told of a busy start",
+                                                                     tokenId]] &&
+            [h.lines isEqualToArray:@[ @"kyTestEngineDidRecordStart" ]]),
+           YGSTPipeContext(@"busy start without blocks", h.lines, nil, capture));
+
+    // an engine the app lets go while it evaluates: nothing more can be called back, one line says so
+    h = [[YGSTHeardFail alloc] init];
+    capture = YGSTCaptureLines();
+    @autoreleasepool {
+        KYTestEngine *own = YGSTMockEngine(baseURL, timeout);
+        tokenId = YGSTPlayOnce(own, baseURL, YGSTPipeStream(@"sent.eval.cn", NO), @[ @"ws-delay-result:1000" ], pcm, h, timeout);
+        released = own;
+        YGSTSpin(^BOOL {
+            return [h.lines containsObject:@"onRecordEndBlock"];
+        },
+                 timeout);
+        own = nil;
+    }
+    YGSTSettle(1.5);
+    YGSTCaptureEnd();
+    logged = [capture.lines containsObject:[NSString stringWithFormat:@"1 KYTestEngine released before session %@ ended: nothing more is "
+                                                                      @"called back for it, keep a reference to the engine or use "
+                                                                      @"sharedInstance",
+                                                                      tokenId]];
+    if (released || h.ended || !logged || [capture countWith:@[ @"KYTestEngine released" ]] != 1 || YuguCompat.pendingEvaluations != 0) {
+        failure = YGSTPipeContext(@"engine released while it evaluates", h.lines, nil, capture);
+    }
+    return failure;
+}
+
+// ------------------------------------------------------------------ README.md, failed evaluations (2.4.0)
+
+#if TARGET_OS_IPHONE
+#import <UIKit/UIKit.h>
+#else
+/// macOS has no UIKit: what the pages of README.md use of a view controller.
+@interface UIViewController : NSObject
+- (void)viewDidLoad;
+@end
+@implementation UIViewController
+- (void)viewDidLoad {
+}
+@end
+#endif
+
+/// What the pages below show, in order.
+static NSMutableArray<NSString *> *YGSTShown(void) {
+    static NSMutableArray<NSString *> *shown;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        shown = [NSMutableArray array];
+    });
+    return shown;
+}
+
+@interface UIViewController (YGSTReadme)
+- (void)showResult:(NSString *)json;
+- (void)showMessage:(NSString *)message;
+@end
+@implementation UIViewController (YGSTReadme)
+- (void)showResult:(NSString *)json {
+    [YGSTShown() addObject:[YGSTParse(json.UTF8String)[@"recordId"] hasPrefix:@"eval_"] ? @"result" : json];
+}
+- (void)showMessage:(NSString *)message {
+    [YGSTShown() addObject:message];
+}
+@end
+
+@interface ReadingViewController : UIViewController
+- (void)openEngine;
+- (void)startItem:(NSString *)refText;
+- (void)stopItem;
+- (void)closeEngine;
+@end
+
+// The Objective-C code of README.md, 生命周期示例 and 评测失败的回调, word for word, as an app would paste it.
+// EvaluationEndingTests.testReadmeCodeIsTheCompiledCode compares the two.
+
+static NSString *MessageOf(NSInteger errId, NSString *error) {
+    switch (errId) {
+        case 20009:
+            return @"网络或服务暂时不可用，请稍后再试";
+        case 60002:
+        case 60005:
+            return @"录音太短，请重新录音";
+        case 40902: // 额度用完或套餐到期，平台给出的说明可以直接显示
+            return error;
+        default:
+            return [NSString stringWithFormat:@"评测失败，请再试一次，错误码 %ld", (long)errId];
+    }
+}
+
+@implementation ReadingViewController
+
+// 进入评测页面时调用一次
+- (void)openEngine {
+    KYStartEngineConfig *config = [[KYStartEngineConfig alloc] init];
+    config.appKey = @"优谷雅言 appKey";
+    config.secretKey = @"优谷雅言 secretKey";
+    [[KYTestEngine sharedInstance] initEngine:KY_CloudEngine
+                            startEngineConfig:config
+                                  finishBlock:^(BOOL isSuccess, NSString *str) {
+        NSLog(@"init %d %@", isSuccess, str); // 失败的原因为 appKey 为空，地址不合法等
+    }];
+}
+
+// 每道题开始时调用
+- (void)startItem:(NSString *)refText {
+    __weak ReadingViewController *weakSelf = self;
+    KYTestConfig *test = [[KYTestConfig alloc] init];
+    test.coreType = KYTestType_Sentence_Cn;
+    test.refText = refText;
+    test.duration = 15000;
+    test.onScoreFailBlock = ^(NSInteger errId, NSString *error, NSString *json) {
+        NSLog(@"评测失败 %@", json);
+        [weakSelf showMessage:MessageOf(errId, error)]; // 见“评测失败的回调”一节
+    };
+    [[KYTestEngine sharedInstance] startEngineWithTestConfig:test
+        onStartBlock:nil
+        onStartFailBlock:^(NSString *failReason) {
+            // 没有录音权限，上一题还没有返回结果等
+        }
+        onPauseBlock:nil
+        onTickBlock:nil
+        onRecordingBlock:nil
+        onRecordEndBlock:^{
+            // 录音结束，等待结果
+        }
+        onScoreBlock:^(NSString *result) {
+            [weakSelf showResult:result]; // 评测结果，见“结果 JSON”一节
+        }
+        finishBlock:nil];
+}
+
+// 学生读完时调用，之后等待 onScoreBlock 或 onScoreFailBlock
+- (void)stopItem {
+    [[KYTestEngine sharedInstance] stopEngine];
+}
+
+// 离开评测页面时调用，可以重复调用
+- (void)closeEngine {
+    [[KYTestEngine sharedInstance] deleteEngine];
+}
+
+@end
+
+@interface ReadingPage : UIViewController <YuguTestEngineDelegate>
+@end
+
+@implementation ReadingPage
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    [KYTestEngine sharedInstance].delegate = self;
+}
+
+- (void)kyTestEngineDidScore:(NSString *)str {
+    [self showResult:str];
+}
+
+- (void)kyTestEngineDidScoreFail:(NSInteger)errId error:(NSString *)error json:(NSString *)json {
+    [self showMessage:MessageOf(errId, error)];
+}
+
+@end
+
+NSString *YGSTCheckReadmePages(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
+    NSString *quota = @"账号套餐已于 2026 年 12 月 16 日到期，请续费或更换套餐后再试";
+    NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
+    // the faults of one item, how much of the recording is fed, what the page shows
+    NSArray<NSArray *> *items = @[
+        @[ @[], @(pcm.length), @"result" ],
+        @[ @[ @"ws-error:50200", @"ws-error:50200", @"ws-error:50200" ], @(pcm.length), @"网络或服务暂时不可用，请稍后再试" ],
+        @[ @[], @8000, @"录音太短，请重新录音" ],
+        @[ @[ [@"ws-error:40902:message=" stringByAppendingString:quota] ], @(pcm.length), quota ],
+        @[ @[ @"ws-error:40001" ], @(pcm.length), @"评测失败，请再试一次，错误码 40001" ],
+    ];
+    KYTestEngine *engine = [KYTestEngine sharedInstance];
+    KYStartEngineConfig *config = [[KYStartEngineConfig alloc] init];
+    ReadingViewController *reading = [[ReadingViewController alloc] init];
+    ReadingPage *page = [[ReadingPage alloc] init];
+    NSMutableArray<NSString *> *want = [NSMutableArray array];
+    NSArray<NSString *> *shown;
+    __block BOOL ready = NO;
+    [YGSTShown() removeAllObjects];
+    YGSTMockCall(baseURL, @"POST", @"/__mock/reset", nil, timeout);
+    // startItem: records with the microphone, which the build machines have not: compiled only
+    [reading openEngine];
+    [reading stopItem];
+    [reading closeEngine];
+    [reading closeEngine];
+    config.appKey = @"mock-app-key";
+    config.secretKey = @"mock-secret-key";
+    config.server = baseURL;
+    [engine initEngine:KY_CloudEngine
+        startEngineConfig:config
+              finishBlock:^(BOOL isSuccess, NSString *str) {
+                  (void)str;
+                  ready = isSuccess;
+              }];
+    YGSTSpin(^BOOL {
+        return ready;
+    },
+             timeout);
+    [page viewDidLoad];
+    for (NSArray *item in items) {
+        NSMutableArray<NSDictionary *> *faults = [NSMutableArray array];
+        for (NSString *f in (NSArray *)item[0]) [faults addObject:@{@"match" : @"/sent.eval.cn", @"fault" : f}];
+        if (faults.count) YGSTMockCall(baseURL, @"POST", @"/__mock/faults", @{@"faults" : faults}, timeout);
+        [want addObject:item[2]];
+        [engine startEngineWithTestConfig:YGSTPipeStream(@"sent.eval.cn", NO) result:nil finishBlock:nil];
+        YGSTPipeFeedAll(engine, pcm, 0, [(NSNumber *)item[1] unsignedIntegerValue]);
+        [engine stopEngine];
+        YGSTSpin(^BOOL {
+            return YGSTShown().count >= want.count;
+        },
+                 timeout);
+    }
+    YGSTSettle(0.3);
+    shown = [YGSTShown() copy];
+    engine.delegate = nil;
+    [engine deleteEngine];
+    EXPECT([want isEqualToArray:shown], YGSTPipeContext(@"what the page showed", shown, nil, nil));
+    return nil;
 }

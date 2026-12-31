@@ -13,6 +13,9 @@ UIKIT_EXTERN NSAttributedStringKey const NSForegroundColorAttributeName;
 @interface UILabel : NSObject
 @property (nonatomic, copy) NSAttributedString *attributedText;
 @end
+@interface UIViewController : NSObject
+- (void)viewDidLoad;
+@end
 @interface UIDevice : NSObject
 + (UIDevice *)currentDevice;
 @property (nonatomic, readonly, strong) NSUUID *identifierForVendor;

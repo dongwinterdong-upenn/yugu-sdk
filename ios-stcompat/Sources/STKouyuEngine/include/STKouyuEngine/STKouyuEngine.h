@@ -14,7 +14,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #endif
 
-//! 包版本号，2.3
+//! 包版本号，2.4
 FOUNDATION_EXPORT double STKouyuEngineVersionNumber;
 
 //! 包版本字符串

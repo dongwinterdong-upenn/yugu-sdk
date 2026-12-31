@@ -2,6 +2,26 @@
 
 STKouyuEngine 声通 iOS 平替包的版本记录。版本号遵循语义化版本，包地址 `https://open.shengzhiai.com/git/stkouyu-ios-compat.git`。
 
+## `2.4.0` 2026-12-31
+
+评测失败可以走单独的回调。
+
+### 新增
+
+1. `KYTestConfig` 的 `onScoreFailBlock`，类型为 `YuguScoreFailBlock`。设置后这次评测的失败只到这个 block，`testResultBlock` 与 `onScoreBlock` 只收结果。三个参数为错误码，错误说明与完整的错误 JSON，在主线程回调。
+2. `YuguTestEngineDelegate`，继承 `KYTestEngineDelegate`，另有一个可选方法 `kyTestEngineDidScoreFail:error:json:`。代理实现后失败只到这个方法，`kyTestEngineDidScore:` 只收结果。与 `onScoreFailBlock` 相互独立，同时使用时各回调一次。两项都声明在 `YuguCompat.h`，用法与按 `errId` 选择提示语的写法见 README 的评测失败的回调一节。
+3. 日志：结果或失败返回时既没有传入 block，代理也不能接收，打印一行含 `no listener for the final callback` 的 warn 日志，写明 tokenId 与 errId。应用自己创建的 `KYTestEngine` 在评测途中释放时，打印一行含 `KYTestEngine released` 的 warn 日志。
+
+### 变更
+
+1. 版本号 `2.4.0`。`YuguCompat.sdkVersion` 为 `2.4.0`，User-Agent 为 `yugu-ios-stcompat-sdk/2.4.0`，`STKouyuEngineVersionNumber` 为 2.4。
+2. 不使用上面两种写法时，失败照旧以错误 JSON 回到 `testResultBlock`，`onScoreBlock` 与 `kyTestEngineDidScore:`，回调的次数，先后与内容和 `2.3.0` 相同。
+
+### 已知限制
+
+1. 没有录音权限时 errId 为 60004，引擎正忙时为 60008，这两种情形评测没有开始，仍由 `finishBlock` 与 `onStartFailBlock` 收到。
+2. C 接口 `skegn_*` 的回调方式不变，失败时 `skegn_callback` 收到错误 JSON。
+
 ## `2.3.0` 2026-10-14
 
 ### 新增

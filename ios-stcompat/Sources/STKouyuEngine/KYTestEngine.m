@@ -24,11 +24,17 @@
 //  cancelEngine, deleteEngine and initEngine end the recording session and every pending one without a
 //  callback.
 //
+//  2.4.0 callbacks for failures (YuguCompat.h): KYTestConfig.onScoreFailBlock takes the failure of its
+//  session in place of the result blocks, kyTestEngineDidScoreFail:error:json: in place of
+//  kyTestEngineDidScore:, each only when the app has it (YGSTCallFinal). Without them every callback is
+//  that of 2.3.0. A final that finds nothing to call leaves one WARN line.
+//
 //  Copyright 2026 优谷雅言 open.shengzhiai.com
 //  SPDX-License-Identifier: Apache-2.0
 //
 
 #import "include/STKouyuEngine/KYTestEngine.h"
+#import "include/STKouyuEngine/YuguCompat.h"
 #import "YGSTInternal.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -125,6 +131,8 @@ static NSString *const YGSTProvisionJSON = @"{\"provision\":\"cloud\",\"message\
 @property (nonatomic, copy) void (^onRecording)(int vad_status, int sound_intensity);
 @property (nonatomic, copy) void (^onRecordEnd)(void);
 @property (nonatomic, copy) void (^onScore)(NSString *result);
+/// 2.4.0: KYTestConfig.onScoreFailBlock when the session was started.
+@property (nonatomic, copy) YuguScoreFailBlock onScoreFail;
 @property (nonatomic, copy) void (^finish)(BOOL isSuccess, NSString *str);
 @end
 
@@ -201,10 +209,13 @@ static char kYGSTEngineQueueKey;
 }
 
 /// An engine released while evaluations run (one that was never deleted): its sessions can no longer
-/// deliver, so they leave YuguCompat.pendingEvaluations. No block of the queue holds the engine here.
+/// deliver, so they leave YuguCompat.pendingEvaluations, 2.4.0 with one WARN line each. No block of the
+/// queue holds the engine here.
 - (void)dealloc {
-    if (_session.evaluationCounted) [[YGSTSettings shared] addPendingEvaluations:-1];
-    for (YGSTSession *s in _pending) {
+    for (YGSTSession *s in _session ? [_pending arrayByAddingObject:_session] : _pending) {
+        YGSTLogf(YGST_LEVEL_WARN, @"KYTestEngine released before session %@ ended: nothing more is called back for it, "
+                                  @"keep a reference to the engine or use sharedInstance",
+                 s.tokenId);
         if (s.evaluationCounted) [[YGSTSettings shared] addPendingEvaluations:-1];
     }
 }
@@ -227,6 +238,46 @@ static char kYGSTEngineQueueKey;
         if (s && s.cancelled) return;
         block(strongSelf.delegate);
     });
+}
+
+/// On the main queue: the final callbacks of s, its blocks first, then the delegate. error nil: json is
+/// the result. A failure goes to onScoreFailBlock and to kyTestEngineDidScoreFail:error:json: where the
+/// app has them, and through the result callbacks where it does not, as in 2.3.0. NO: nothing to call.
+static BOOL YGSTCallFinal(YGSTSession *s, id<KYTestEngineDelegate> d, NSString *json, int errId, NSString *error) {
+    BOOL called = NO;
+    if (error && s.onScoreFail) {
+        s.onScoreFail(errId, error, json);
+        called = YES;
+    } else {
+        if (s.resultBlock) {
+            s.resultBlock(json);
+            called = YES;
+        }
+        if (s.onScore) {
+            s.onScore(json);
+            called = YES;
+        }
+    }
+    if (error && [d respondsToSelector:@selector(kyTestEngineDidScoreFail:error:json:)]) {
+        [(id<YuguTestEngineDelegate>)d kyTestEngineDidScoreFail:errId error:error json:json];
+        called = YES;
+    } else if ([d respondsToSelector:@selector(kyTestEngineDidScore:)]) {
+        [d kyTestEngineDidScore:json];
+        called = YES;
+    }
+    return called;
+}
+
+/// What the app could have registered for a final.
+static NSString *const YGSTNoFinalListener =
+    @"no block was passed and the delegate is nil or implements neither kyTestEngineDidScore: nor "
+    @"kyTestEngineDidScoreFail:error:json:";
+
+/// The app hears nothing of a session's end only when it registered nothing for it: one WARN line says so.
+static void YGSTLogNoListener(NSString *tokenId, int errId, NSString *missing) {
+    NSString *what = errId ? [NSString stringWithFormat:@"session %@ (errId %d)", tokenId, errId]
+                           : [NSString stringWithFormat:@"session %@", tokenId];
+    YGSTLogf(YGST_LEVEL_WARN, @"no listener for the final callback of %@: %@", what, missing);
 }
 
 - (NSString *)effectiveBaseURL {
@@ -455,6 +506,7 @@ static const char *YGSTKeep(NSString *s, NSMutableArray<NSData *> *keep) {
     s.tickIntervalMs = c.durationInterval > 0 ? c.durationInterval : 100;
     s.callbackIntervalMs = c.recordCallbackInterval > 0 ? c.recordCallbackInterval : 0;
     s.serverTimeout = c.serverTimeout > 0 ? c.serverTimeout : 0;
+    s.onScoreFail = c.onScoreFailBlock;
     s.recordFile = [self recordFileForConfig:c tokenId:s.tokenId];
     // 2.1.1: streaming is the default (YuguCompat.streamUpload); realtime_feedback asks for progress
     // on top and streams with streamUpload NO as well, as in 2.1.0
@@ -566,7 +618,7 @@ static const char *YGSTKeep(NSString *s, NSMutableArray<NSData *> *keep) {
 /// answered with an error JSON there (60007, 60003, 60006) go to the result callbacks, start
 /// failures of the recorder (60004) and a busy engine (60008) go to the start-fail callbacks.
 typedef NS_OPTIONS(NSUInteger, YGSTRejectDelivery) {
-    YGSTRejectResult = 1 << 0,    // testResultBlock or onScoreBlock
+    YGSTRejectResult = 1 << 0,    // the final callbacks, YGSTCallFinal
     YGSTRejectStartFail = 1 << 1, // onStartFailBlock
     YGSTRejectDelegate = 1 << 2,  // the delegate methods matching the two above
 };
@@ -669,24 +721,34 @@ typedef NS_OPTIONS(NSUInteger, YGSTRejectDelivery) {
        message:(NSString *)message
         reason:(NSString *)reason
       delivery:(YGSTRejectDelivery)delivery {
-    NSString *json = YGSTErrorJSON(s.tokenId, errId, message.length ? message : YGSTCompatMessage(errId), _appKey);
+    NSString *error = message.length ? message : YGSTCompatMessage(errId);
+    NSString *json = YGSTErrorJSON(s.tokenId, errId, error, _appKey);
     BOOL toDelegate = (delivery & YGSTRejectDelegate) != 0;
     YGSTLogf(YGST_LEVEL_WARN, @"session %@ not started: errId %d, %@", s.tokenId, errId, reason);
     if (_session == s) _session = nil;
     s.phase = YGSTPhaseDone;
     [self post:s
          block:^(id<KYTestEngineDelegate> d) {
+             BOOL called = s.finish != nil;
              if (s.finish) s.finish(NO, json);
              if (delivery & YGSTRejectStartFail) {
-                 if (s.onStartFail) s.onStartFail(reason);
+                 if (s.onStartFail) {
+                     s.onStartFail(reason);
+                     called = YES;
+                 }
                  if (toDelegate && [d respondsToSelector:@selector(kyTestEngineDidRecordStartFail:)]) {
                      [d kyTestEngineDidRecordStartFail:reason];
+                     called = YES;
                  }
              }
-             if (delivery & YGSTRejectResult) {
-                 if (s.resultBlock) s.resultBlock(json);
-                 if (s.onScore) s.onScore(json);
-                 if (toDelegate && [d respondsToSelector:@selector(kyTestEngineDidScore:)]) [d kyTestEngineDidScore:json];
+             if ((delivery & YGSTRejectResult) && YGSTCallFinal(s, toDelegate ? d : nil, json, errId, error)) called = YES;
+             if (!called) {
+                 YGSTLogNoListener(s.tokenId, errId,
+                                   (delivery & YGSTRejectResult) ? YGSTNoFinalListener
+                                   : toDelegate ? @"neither finishBlock nor onStartFailBlock was passed and the delegate is "
+                                                  @"nil or does not implement kyTestEngineDidRecordStartFail:"
+                                                : @"neither finishBlock nor onStartFailBlock was passed, the delegate is "
+                                                  @"not told of a busy start");
              }
          }];
 }
@@ -721,11 +783,9 @@ typedef NS_OPTIONS(NSUInteger, YGSTRejectDelivery) {
     data = [NSData dataWithContentsOfFile:s.audioPath options:NSDataReadingMappedIfSafe error:&error];
     if (!data) {
         YGSTLogf(YGST_LEVEL_WARN, @"audio file %@: %@", s.audioPath, error.localizedDescription);
-        [self complete:s
-                  json:YGSTErrorJSON(s.tokenId, YGST_ERRID_AUDIO_FILE_MISSING,
-                                     [NSString stringWithFormat:@"%@: %@", YGSTCompatMessage(YGST_ERRID_AUDIO_FILE_MISSING),
-                                                                s.audioPath],
-                                     _appKey)];
+        [self fail:s
+               errId:YGST_ERRID_AUDIO_FILE_MISSING
+             message:[NSString stringWithFormat:@"%@: %@", YGSTCompatMessage(YGST_ERRID_AUDIO_FILE_MISSING), s.audioPath]];
         return;
     }
     if ([fileExt isEqualToString:@"pcm"] || ([s.audioType caseInsensitiveCompare:@"pcm"] == NSOrderedSame &&
@@ -737,7 +797,7 @@ typedef NS_OPTIONS(NSUInteger, YGSTRejectDelivery) {
         check = ygst_audio_check_upload(data.bytes, data.length);
     }
     if (check) {
-        [self complete:s json:YGSTErrorJSON(s.tokenId, check, YGSTCompatMessage(check), _appKey)];
+        [self fail:s errId:check message:nil];
         return;
     }
     s.uploadExtension = ext;
@@ -1044,7 +1104,7 @@ static const NSUInteger kYGSTMaxRecordBytes = (NSUInteger)(YGST_MAX_AUDIO_MS / 1
              }
          }];
     if (check) {
-        [self complete:s json:YGSTErrorJSON(s.tokenId, check, YGSTCompatMessage(check), _appKey)];
+        [self fail:s errId:check message:nil];
         return;
     }
     if (waitForStop) {
@@ -1213,7 +1273,7 @@ static const NSUInteger kYGSTMaxRecordBytes = (NSUInteger)(YGST_MAX_AUDIO_MS / 1
                                 extension:ext
                                     error:&error];
     if (!req) {
-        [self complete:s json:YGSTErrorJSON(s.tokenId, 90010, error, _appKey)];
+        [self fail:s errId:90010 message:error];
         return;
     }
     uploader = [[YGSTUploader alloc] initWithURLSession:YGSTSharedURLSession() queue:_q];
@@ -1256,21 +1316,27 @@ static const NSUInteger kYGSTMaxRecordBytes = (NSUInteger)(YGST_MAX_AUDIO_MS / 1
     if (result.success) {
         json = YGSTResultJSON(result, s.tokenId, _appKey, s.userId, s.refText,
                               s.getParam ? [self paramsJSONForSession:s] : nil);
-        if (!json) {
-            errId = YGST_LOCAL_PROTOCOL;
-            json = YGSTErrorJSON(s.tokenId, YGST_LOCAL_PROTOCOL, YGSTCompatMessage(YGST_LOCAL_PROTOCOL), _appKey);
-        }
-    } else {
-        json = YGSTErrorJSON(s.tokenId, result.errId, result.message, _appKey);
+        if (!json) errId = YGST_LOCAL_PROTOCOL;
     }
     s.timing->_t.parsed_ms = YGSTMonotonicMs();
     s.timing->_t.ok = errId == 0;
     s.timing->_t.err_id = errId;
     s.timing.recordId = errId == 0 ? result.recordId : nil; // 2.2.0: recordId=<id> of the timing line
-    [self complete:s json:json];
+    if (json) {
+        [self complete:s json:json errId:0 error:nil];
+    } else {
+        [self fail:s errId:errId message:result.success ? nil : result.message];
+    }
 }
 
-- (void)complete:(YGSTSession *)s json:(NSString *)json {
+/// Ends s with a failure. message nil or empty uses the message of the errId.
+- (void)fail:(YGSTSession *)s errId:(int)errId message:(NSString *)message {
+    NSString *error = message.length ? message : YGSTCompatMessage(errId);
+    [self complete:s json:YGSTErrorJSON(s.tokenId, errId, error, _appKey) errId:errId error:error];
+}
+
+/// error nil: json is the result, otherwise the error JSON of errId and error.
+- (void)complete:(YGSTSession *)s json:(NSString *)json errId:(int)errId error:(NSString *)error {
     [self endEvaluation:s];
     s.phase = YGSTPhaseDone;
     s.uploadAudio = nil;
@@ -1278,23 +1344,21 @@ static const NSUInteger kYGSTMaxRecordBytes = (NSUInteger)(YGST_MAX_AUDIO_MS / 1
     s.realtime = nil;
     // answered locally (audio checks, request errors): no evaluation, no timing line
     if (!s.timing->_t.parsed_ms) s.timing->_t.mode = YGST_TM_NONE;
-    [self deliverFinal:json session:s];
+    [self deliverFinal:json errId:errId error:error session:s];
 }
 
-/// The final result or error JSON through the result callbacks, then (2.1.1) the timing line of the
+/// The final result or failure through the final callbacks, then (2.1.1) the timing line of the
 /// evaluation on the engine queue, with the time the callbacks started on the main queue.
 /// 2.3.0: until the callbacks run the session stays in _delivering, so that cancelEngine, deleteEngine
 /// and initEngine called meanwhile still end it without a callback (the main block checks cancelled).
-- (void)deliverFinal:(NSString *)json session:(YGSTSession *)s {
+- (void)deliverFinal:(NSString *)json errId:(int)errId error:(NSString *)error session:(YGSTSession *)s {
     dispatch_queue_t q = _q;
     __weak KYTestEngine *weakSelf = self;
     [_delivering addObject:s];
     [self post:s
          block:^(id<KYTestEngineDelegate> d) {
              int64_t delivered = YGSTMonotonicMs();
-             if (s.resultBlock) s.resultBlock(json);
-             if (s.onScore) s.onScore(json);
-             if ([d respondsToSelector:@selector(kyTestEngineDidScore:)]) [d kyTestEngineDidScore:json];
+             if (!YGSTCallFinal(s, d, json, errId, error)) YGSTLogNoListener(s.tokenId, errId, YGSTNoFinalListener);
              dispatch_async(q, ^{
                  KYTestEngine *strongSelf = weakSelf;
                  if (strongSelf) [strongSelf->_delivering removeObjectIdenticalTo:s];
@@ -1304,7 +1368,7 @@ static const NSUInteger kYGSTMaxRecordBytes = (NSUInteger)(YGST_MAX_AUDIO_MS / 1
          }];
 }
 
-/// The result callbacks: testResultBlock or onScoreBlock, and kyTestEngineDidScore:.
+/// Reading progress through testResultBlock or onScoreBlock, and kyTestEngineDidScore:.
 - (void)deliverScore:(NSString *)json session:(YGSTSession *)s {
     [self post:s
          block:^(id<KYTestEngineDelegate> d) {

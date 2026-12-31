@@ -9,6 +9,6 @@
 
 #import "include/STKouyuEngine/STKouyuEngine.h"
 
-double STKouyuEngineVersionNumber = 2.3;
+double STKouyuEngineVersionNumber = 2.4;
 
-const unsigned char STKouyuEngineVersionString[] = "@(#)PROGRAM:STKouyuEngine  PROJECT:yugu-ios-stcompat-2.3.0\n";
+const unsigned char STKouyuEngineVersionString[] = "@(#)PROGRAM:STKouyuEngine  PROJECT:yugu-ios-stcompat-2.4.0\n";

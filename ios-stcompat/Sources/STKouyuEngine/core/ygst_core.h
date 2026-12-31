@@ -27,7 +27,7 @@
 extern "C" {
 #endif
 
-#define YGST_SDK_VERSION "2.3.0"
+#define YGST_SDK_VERSION "2.4.0"
 #define YGST_USER_AGENT "yugu-ios-stcompat-sdk/" YGST_SDK_VERSION
 #define YGST_DEFAULT_BASE_URL "https://open.shengzhiai.com"
 

@@ -7,6 +7,7 @@
 //
 
 #import "include/STKouyuEngine/KYTestConfig.h"
+#import "include/STKouyuEngine/YuguCompat.h"
 
 NSString *const KYEngineCloud = @"cloud";
 NSString *const KYEngineNative = @"native";
@@ -14,7 +15,9 @@ NSString *const KYEngineNative = @"native";
 @implementation KYTestConfigTemp
 @end
 
-@implementation KYTestConfig
+@implementation KYTestConfig {
+    YuguScoreFailBlock _onScoreFailBlock; // 2.4.0, declared in YuguCompat.h
+}
 
 - (instancetype)init {
     if ((self = [super init])) {
@@ -32,6 +35,14 @@ NSString *const KYEngineNative = @"native";
         _errIds = @[ @"20009" ];
     }
     return self;
+}
+
+- (YuguScoreFailBlock)onScoreFailBlock {
+    return _onScoreFailBlock;
+}
+
+- (void)setOnScoreFailBlock:(YuguScoreFailBlock)onScoreFailBlock {
+    _onScoreFailBlock = [onScoreFailBlock copy];
 }
 
 - (NSString *)description {
