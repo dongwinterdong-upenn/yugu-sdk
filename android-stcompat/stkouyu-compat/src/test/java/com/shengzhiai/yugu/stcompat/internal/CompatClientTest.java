@@ -243,6 +243,91 @@ public class CompatClientTest {
         canceller.join();
     }
 
+    /** Answers after a time of its own, like a real connection that is ended when somebody closes it. */
+    private static final class TimedTransport implements HttpTransport {
+        private final long[] afterMs;
+        private final Response[] answers;
+        int calls;
+
+        TimedTransport(long[] afterMs, Response... answers) {
+            this.afterMs = afterMs;
+            this.answers = answers;
+        }
+
+        static Response ok() {
+            return new Response(200, new HashMap<String, String>(), "{\"result\":{\"overall\":90}}");
+        }
+
+        @Override
+        public Response execute(Request request, CancelToken token) throws IOException {
+            int i = calls++;
+            final java.util.concurrent.CountDownLatch closed = new java.util.concurrent.CountDownLatch(1);
+            java.io.Closeable connection = new java.io.Closeable() {
+                @Override
+                public void close() {
+                    closed.countDown();
+                }
+            };
+            token.attach(connection);
+            try {
+                if (closed.await(afterMs[i], java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    throw new java.net.SocketException("Socket closed");
+                }
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            } finally {
+                token.detach(connection);
+            }
+            return answers[i];
+        }
+    }
+
+    /** Sending may take longer than the read timeout: only the total timeout ends it. */
+    @Test
+    public void aRequestLongerThanTheReadTimeoutGoesOn() throws Exception {
+        TimedTransport t = new TimedTransport(new long[] {700}, TimedTransport.ok());
+        CompatClient.Request r = request();
+        r.readTimeoutMs = 200;
+        r.totalTimeoutMs = 10000;
+        assertEquals(1, new CompatClient(t, new Random(7), CompatClient.REAL_SLEEPER).execute(r, new CancelToken()).attempts);
+        assertEquals(1, t.calls);
+    }
+
+    /** A retry has what is left of the total timeout, not a total timeout of its own. */
+    @Test
+    public void aRetryGetsWhatIsLeftOfTheTotalTimeout() {
+        HttpTransport.Response busy = new HttpTransport.Response(503, new HashMap<String, String>(), "");
+        TimedTransport t = new TimedTransport(new long[] {1500, 20000}, busy, TimedTransport.ok());
+        CompatClient.Request r = request();
+        r.totalTimeoutMs = 2000;
+        long from = System.nanoTime();
+        try {
+            new CompatClient(t, new Random(7), CompatClient.REAL_SLEEPER).execute(r, new CancelToken());
+            fail();
+        } catch (CompatError e) {
+            long ms = (System.nanoTime() - from) / 1000000L;
+            assertTrue("after " + ms + " ms", ms >= 1990 && ms < 3300);
+            assertEquals(ErrorTable.TIMEOUT, e.code);
+            assertEquals(2, e.getAttempts());
+        }
+        assertEquals(2, t.calls);
+    }
+
+    /** autoRetry submits again under the same token: the deadline of a finished call does not touch the next one. */
+    @Test
+    public void theDeadlineOfAFinishedCallDoesNotEndTheNext() throws Exception {
+        TimedTransport t = new TimedTransport(new long[] {50, 1200}, TimedTransport.ok(), TimedTransport.ok());
+        CompatClient c = new CompatClient(t, new Random(7), CompatClient.REAL_SLEEPER);
+        CancelToken token = new CancelToken();
+        CompatClient.Request first = request();
+        first.totalTimeoutMs = 600;
+        assertEquals(1, c.execute(first, token).attempts);
+        CompatClient.Request second = request();
+        second.totalTimeoutMs = 10000;
+        assertEquals(1, c.execute(second, token).attempts);
+        assertEquals(2, t.calls);
+    }
+
     @Test
     public void cancelledDuringBackoff() {
         FakeTransport t = new FakeTransport();

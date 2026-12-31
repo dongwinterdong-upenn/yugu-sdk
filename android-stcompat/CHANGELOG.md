@@ -16,6 +16,7 @@
 - 等待结果的线程被中断时回调 errId 90003，此前没有回调，引擎一直处于忙碌状态。
 - 评测过程中发生意外错误时回调 errId 90005，`error` 给出原因，同时记录一条 ERROR 日志，此前异常在 SDK 的线程上抛出，应用会因此退出。上述两项同样适用于 `SkEgn`，经 `skegn_callback` 回调。
 - 上传途中网络断流而连接没有断开时，到总时限即断开这次请求，回调 errId 20009，总时限默认 300 秒，可以用 `YuguCompat.setTimeouts` 调整。此前要等到系统断开连接，可能长达十几分钟，期间没有回调，引擎一直处于忙碌状态。文件评测，停止录音后整段上传与实时评测断线后的重传都是如此。
+- 整段上传在总时限内没有传完的，同样在到时失败，此前会继续传完。把总时限调短的应用，升级前先核对这个值。到总时限失败时，`error` 里的英文说明为 `the request did not end within the total timeout of 300000 ms`，数字为当时的总时限，此前为系统给出的读取超时说明。
 - 打开麦克风时系统抛出其他异常，同样按麦克风不可用回调 `onStartRecordFail`，使用 `OnRecordListener` 时为 errId 60004，已经打开的麦克风随即释放。此前异常抛给 `startRecord` 的调用方，麦克风没有释放。
 - 暂停之后 `restartRecord` 重新打开麦克风时，系统抛出其他异常同样回调 errId 60004，此前异常抛给 `restartRecord` 的调用方，没有回调，状态停在 `RECORDING`。
 - `getSDKVersion()` 返回 `yugu-stkouyu-compat/2.4.0 (api 1.0.62)`，请求头 `User-Agent` 为 `yugu-stkouyu-compat/2.4.0`。

@@ -452,7 +452,11 @@ public class ScoreFailTest extends CompatTestBase {
     /** 200 seconds, 6.4 MB: more than the system buffers for a connection, so that writing blocks. */
     private static final byte[] LONG = Fixtures.tone(200000, 5000);
 
-    /** Reads the beginning of every request, then neither reads on nor answers nor closes. */
+    /**
+     * Takes one connection, reads the beginning of the request, then neither reads on nor answers nor
+     * closes. Further connections are refused: the desktop JDK sends a request once more on a new
+     * connection when writing fails, and that request would count as a second one.
+     */
     private static final class StalledServer implements AutoCloseable {
         private final ServerSocket socket = new ServerSocket();
         private final List<Socket> taken = Collections.synchronizedList(new ArrayList<Socket>());
@@ -461,14 +465,13 @@ public class ScoreFailTest extends CompatTestBase {
             socket.setReceiveBufferSize(4096);
             socket.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0));
             Thread t = new Thread(() -> {
-                while (!socket.isClosed()) {
-                    try {
-                        Socket s = socket.accept();
-                        taken.add(s);
-                        s.getInputStream().read(new byte[1024]);
-                    } catch (IOException e) {
-                        return;
-                    }
+                try {
+                    Socket s = socket.accept();
+                    taken.add(s);
+                    socket.close();
+                    s.getInputStream().read(new byte[1024]);
+                } catch (IOException e) {
+                    // closed at the end of the test
                 }
             }, "stalled-server");
             t.setDaemon(true);
@@ -582,9 +585,10 @@ public class ScoreFailTest extends CompatTestBase {
                     stage.manager.feed(Arrays.copyOfRange(LONG, i, i + 32000));
                 }
                 Main.idle();
+                long from = System.nanoTime();
                 stage.manager.stopRecord();
                 Main.await("end", 10000, () -> ended.getCount() == 0);
-                assertFailsAtTheTotalTimeout("replay kind " + kind, t, System.nanoTime(), total - 500);
+                assertFailsAtTheTotalTimeout("replay kind " + kind, t, from, total);
                 String text = last(t.calls());
                 assertTrue(text, text.startsWith(new String[] {"onScoreFail(20009, ", "onScore({", "onRecordEnd({"}[kind]));
                 assertTrue(text, text.contains("\"errId\":20009"));
