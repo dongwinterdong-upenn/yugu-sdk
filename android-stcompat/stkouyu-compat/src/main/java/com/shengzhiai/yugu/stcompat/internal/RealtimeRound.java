@@ -394,7 +394,11 @@ public final class RealtimeRound {
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
-                stream();
+                try {
+                    stream();
+                } catch (Throwable e) {
+                    streamBroke(e);
+                }
             }
         }, "yugu-stcompat-ws");
         t.setDaemon(true);
@@ -490,6 +494,19 @@ public final class RealtimeRound {
         } catch (IOException e) {
             recordFailure(link.gen, ErrorMapper.fromWsException(e));
         }
+    }
+
+    /**
+     * An exception nobody expects on the worker thread is a failure of the connection: finish() would
+     * otherwise wait for a thread that is gone (SDK 2.4.0).
+     */
+    private void streamBroke(Throwable e) {
+        YLog.e("realtime channel thread failed; tokenId " + config.tokenId, e);
+        int gen;
+        synchronized (lock) {
+            gen = generation;
+        }
+        recordFailure(gen, CompatError.local(ErrorTable.NETWORK_ERROR, "realtime channel: " + e, e));
     }
 
     private void sendAudio(WsConnection ws, byte[] chunk) throws IOException {

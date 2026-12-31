@@ -4,6 +4,7 @@ package com.shengzhiai.yugu.stcompat.internal;
 import android.content.Context;
 import android.os.SystemClock;
 
+import com.shengzhiai.yugu.stcompat.YuguRecorderListener;
 import com.stkouyu.SkEgnManager;
 import com.stkouyu.listener.OnInitEngineListener;
 import com.stkouyu.listener.OnPlayerListener;
@@ -129,6 +130,8 @@ public final class CompatEngine {
         volatile boolean cancelled;
         /** Set on the main thread right before the final callback; later intermediate results are dropped. */
         volatile boolean finalDelivered;
+        /** The final callback is queued; guarded by the engine lock. */
+        boolean finalPosted;
         /** Guarded by the engine lock. */
         boolean evaluating;
         File file;
@@ -484,6 +487,12 @@ public final class CompatEngine {
                 abortStart(session, CompatErrIds.MICROPHONE_UNAVAILABLE,
                         "microphone unavailable or permission denied: " + e.getMessage());
                 return;
+            } catch (RuntimeException e) {
+                // the audio system of some devices throws other exceptions; the app gets the same callback
+                YLog.w("microphone unavailable", e);
+                abortStart(session, CompatErrIds.MICROPHONE_UNAVAILABLE,
+                        "microphone unavailable or permission denied: " + e);
+                return;
             }
         }
         if (s.isMuteMusic()) {
@@ -541,17 +550,12 @@ public final class CompatEngine {
             session.file.delete();
         }
         YLog.w("start failed (errId " + errId + "): " + reason);
-        if (session.recorderListener != null) {
-            postStartFail(session.recorderListener, reason);
-        } else if (session.recordListener != null) {
-            final OnRecordListener l = session.recordListener;
-            final String json = Envelope.error(session.tokenId, errId, reason, session.config.appKey);
-            MainThread.post(new Runnable() {
-                @Override
-                public void run() {
-                    l.onRecordEnd(json);
-                }
-            });
+        OnRecorderListener rl = session.recorderListener;
+        if (rl != null) {
+            postStartFail(rl, reason);
+        } else {
+            postFinal(null, session.recordListener, session.tokenId,
+                    Envelope.error(session.tokenId, errId, reason, session.config.appKey), errId, reason);
         }
     }
 
@@ -702,7 +706,7 @@ public final class CompatEngine {
             s.round.cancel();
         }
         YLog.e("recording failed (errId " + errId + "): " + reason);
-        executor().execute(new Runnable() {
+        execute(s, new Runnable() {
             @Override
             public void run() {
                 if (s.capture != null) {
@@ -711,7 +715,7 @@ public final class CompatEngine {
                 closeWriter(s);
                 restoreMusic(s);
                 stopHandled(s);
-                deliverFinal(s, Envelope.error(s.tokenId, errId, reason, s.config.appKey));
+                deliverFailure(s, errId, reason);
             }
         });
     }
@@ -766,7 +770,7 @@ public final class CompatEngine {
         if (s.capture != null) {
             s.capture.stop();
         }
-        executor().execute(new Runnable() {
+        execute(s, new Runnable() {
             @Override
             public void run() {
                 finishRecording(s);
@@ -925,7 +929,7 @@ public final class CompatEngine {
                 }
             }
         });
-        executor().execute(new Runnable() {
+        execute(session, new Runnable() {
             @Override
             public void run() {
                 evaluateFile(session);
@@ -1012,7 +1016,11 @@ public final class CompatEngine {
                 deliverResult(s, r.body, "attempts=" + r.attempts, r.replayed);
                 return;
             } catch (CompatError e) {
-                if (e.isCancelled() || s.cancelled) {
+                if (s.cancelled) {
+                    return;
+                }
+                if (e.isCancelled()) {
+                    deliverInterrupted(s);
                     return;
                 }
                 int errId = ErrorMapper.errId(e);
@@ -1021,10 +1029,13 @@ public final class CompatEngine {
                     long delay = CompatConfig.retryPolicy().delayMs(round, CompatConfig.random().nextDouble(), -1);
                     YLog.w("autoRetry " + round + "/" + MAX_AUTO_RETRY + " for errId " + errId + " in " + delay
                             + " ms, same tokenId " + s.tokenId);
-                    if (!CompatConfig.sleeper().sleep(s.token, delay)) {
+                    if (CompatConfig.sleeper().sleep(s.token, delay)) {
+                        continue;
+                    }
+                    if (s.cancelled) {
                         return;
                     }
-                    continue;
+                    // the wait was interrupted: the app gets the failure that would have been retried
                 }
                 deliverError(s, errId, ErrorMapper.message(e, errId));
                 return;
@@ -1058,7 +1069,7 @@ public final class CompatEngine {
         s.phases.recordId(Envelope.recordIdOf(split.body));
         s.phases.parsed();
         YLog.i("result tokenId=" + s.tokenId + " " + attempts + (replayed ? " replayed" : ""));
-        deliverFinal(s, json);
+        deliverFinal(s, json, 0, null);
     }
 
     /**
@@ -1093,11 +1104,19 @@ public final class CompatEngine {
                 YLog.w("autoRetry " + resubmits + "/" + MAX_AUTO_RETRY + " for errId " + errId + " in " + delay
                         + " ms, same tokenId " + s.tokenId);
                 if (!CompatConfig.sleeper().sleep(s.token, delay)) {
+                    if (!s.cancelled) {
+                        // interrupted: the app gets the failure that would have been retried
+                        deliverError(s, errId, ErrorMapper.message(o.error, errId));
+                    }
                     return;
                 }
                 o = round.resubmit();
             }
-            if (s.cancelled || o.kind == RealtimeRound.Outcome.CANCELLED) {
+            if (s.cancelled) {
+                return;
+            }
+            if (o.kind == RealtimeRound.Outcome.CANCELLED) {
+                deliverInterrupted(s);
                 return;
             }
             if (o.kind == RealtimeRound.Outcome.RESULT) {
@@ -1211,17 +1230,68 @@ public final class CompatEngine {
         return s.config.serverTimeoutSec > 0 ? s.config.serverTimeoutSec * 1000 : CompatConfig.DEFAULT_READ_TIMEOUT_MS;
     }
 
+    /**
+     * Runs the evaluation work of a session on a worker thread. An exception nobody expects ends the
+     * session with an error like any other failure, so the app always gets its final callback.
+     */
+    private void execute(final Session s, final Runnable work) {
+        executor().execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    work.run();
+                } catch (Throwable t) {
+                    evaluationBroke(s, t);
+                }
+            }
+        });
+    }
+
+    private void evaluationBroke(Session s, Throwable t) {
+        YLog.e("unexpected error in the evaluation tokenId=" + s.tokenId, t);
+        synchronized (lock) {
+            if (s.cancelled || s.finalPosted) {
+                return;
+            }
+        }
+        if (s.round != null) {
+            s.round.cancel();
+        }
+        closeWriter(s);
+        restoreMusic(s);
+        stopHandled(s);
+        deliverError(s, ErrorTable.PROTOCOL_ERROR, CompatErrIds.unexpected(t));
+    }
+
+    /** The worker thread was interrupted while the session waited; nobody cancelled the session. */
+    private void deliverInterrupted(Session s) {
+        deliverError(s, ErrorTable.CANCELLED, CompatErrIds.INTERRUPTED);
+    }
+
     private void deliverError(Session s, int errId, String message) {
         YLog.w("evaluation failed tokenId=" + s.tokenId + " errId=" + errId + ": " + message);
         s.phases.error(errId);
-        deliverFinal(s, Envelope.error(s.tokenId, errId, message, s.config.appKey));
+        deliverFailure(s, errId, message);
+    }
+
+    private void deliverFailure(Session s, int errId, String message) {
+        deliverFinal(s, Envelope.error(s.tokenId, errId, message, s.config.appKey), errId, message);
     }
 
     /**
-     * Posts the final JSON; the session stops being busy (and pending) right before the callback
-     * runs, and the timing summary is logged right before it too.
+     * Posts the final JSON, once per session; the session stops being busy (and pending) right before
+     * the callback runs, and the timing summary is logged right before it too.
+     *
+     * @param errId 0 for a result, otherwise the number in the error JSON
+     * @param error the text in the error JSON, null for a result
      */
-    private void deliverFinal(final Session s, final String json) {
+    private void deliverFinal(final Session s, final String json, final int errId, final String error) {
+        synchronized (lock) {
+            if (s.finalPosted) {
+                return;
+            }
+            s.finalPosted = true;
+        }
         MainThread.post(new Runnable() {
             @Override
             public void run() {
@@ -1235,33 +1305,51 @@ public final class CompatEngine {
                 s.finalDelivered = true;
                 s.phases.delivered();
                 s.phases.log();
-                OnRecorderListener r = s.recorderListener;
-                OnRecordListener rec = s.recordListener;
-                if (r != null) {
-                    r.onScore(json);
-                } else if (rec != null) {
-                    rec.onRecordEnd(json);
-                }
+                callFinal(s.recorderListener, s.recordListener, s.tokenId, json, errId, error);
             }
         });
+    }
+
+    /**
+     * The final callback of an evaluation, on the main thread. A failure (errId not 0) goes to
+     * {@link YuguRecorderListener#onScoreFail} when the app passed such a listener (SDK 2.4.0) and,
+     * as before, as the error JSON to onScore or onRecordEnd otherwise. When no listener is left to
+     * call, one WARN line says so: the lines before it name a result or failure the app never sees.
+     */
+    private static void callFinal(OnRecorderListener r, OnRecordListener rec, String tokenId, String json, int errId,
+                                  String error) {
+        if (errId != 0 && r instanceof YuguRecorderListener) {
+            ((YuguRecorderListener) r).onScoreFail(errId, error, json);
+        } else if (r != null) {
+            r.onScore(json);
+        } else if (rec != null) {
+            rec.onRecordEnd(json);
+        } else {
+            YLog.w("no listener for the final callback of tokenId=" + tokenId
+                    + (errId != 0 ? " (errId " + errId + ")" : "")
+                    + ": none was passed, or clearActivityListener was called before the callback");
+        }
     }
 
     /**
      * Error JSON of a start that never became a session, with one WARN line; for 60003 both name the
      * coreType ({@link CompatErrIds#unsupportedCoreType}).
      */
-    private void postEarlyError(String entry, final OnRecorderListener rl, final OnRecordListener l, int errId,
-                                String message, String appKey) {
-        final String json = Envelope.error(Codec.newTokenId(), errId, message, appKey);
+    private void postEarlyError(String entry, OnRecorderListener rl, OnRecordListener l, int errId, String message,
+                                String appKey) {
+        String tokenId = Codec.newTokenId();
+        String json = Envelope.error(tokenId, errId, message, appKey);
         YLog.w(entry + " rejected (errId " + errId + "): " + message);
+        postFinal(rl, l, tokenId, json, errId, message);
+    }
+
+    /** {@link #callFinal} of a start that never became, or no longer is, a session. */
+    private static void postFinal(final OnRecorderListener rl, final OnRecordListener l, final String tokenId,
+                                  final String json, final int errId, final String error) {
         MainThread.post(new Runnable() {
             @Override
             public void run() {
-                if (rl != null) {
-                    rl.onScore(json);
-                } else if (l != null) {
-                    l.onRecordEnd(json);
-                }
+                callFinal(rl, l, tokenId, json, errId, error);
             }
         });
     }

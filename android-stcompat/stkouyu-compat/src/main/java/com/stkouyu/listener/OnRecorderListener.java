@@ -6,7 +6,8 @@ package com.stkouyu.listener;
  * {@link #onScore(String)} with {@code "eof":1} (result or error JSON), unless it was cancelled or
  * the start failed ({@link #onStartRecordFail(String)}). With {@code RecordSetting.setRealtime_feedback(1)}
  * {@link #onScore(String)} is also called with {@code "eof":0} intermediate results while the
- * learner reads, always before the final one.
+ * learner reads, always before the final one. To get failed evaluations through a callback of their
+ * own, pass a {@code com.shengzhiai.yugu.stcompat.YuguRecorderListener} instead (SDK 2.4.0).
  */
 public abstract class OnRecorderListener {
     public abstract void onStart();

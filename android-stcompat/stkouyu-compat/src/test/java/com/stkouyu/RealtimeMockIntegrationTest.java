@@ -288,6 +288,52 @@ public class RealtimeMockIntegrationTest extends CompatTestBase {
         assertEquals(0, server.billing().getInt("billed"));
     }
 
+    /**
+     * SDK 2.4.0: a platform that answers each of the three attempts with 50200, over the real socket
+     * client. A YuguRecorderListener gets one onScoreFail and no onScore, the progress read before the
+     * failure still comes as intermediate results; the item after it is evaluated.
+     */
+    @Test
+    public void threeErrorFramesReachOnScoreFailOnce() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            server.fault("/sent.eval.cn", "ws-error:50200");
+        }
+        SkEgnManager m = init();
+        byte[] pcm = Fixtures.pcm("spec/fixtures/audio/zh_progress.wav");
+        m.startRecord(realtime(), ev.apart);
+        m.feed(pcm);
+        m.stopRecord();
+        Main.await("onScoreFail", 30000, () -> ev.has("onScoreFail"));
+        Main.settle(100);
+        String error = "网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 mock upstream error (attempts 3)";
+        assertEquals(Collections.singletonList("20009 " + error), ev.failures);
+        assertEquals("the failure is the last callback", "onScoreFail", ev.log.get(ev.log.size() - 1));
+        assertFalse("no final onScore besides it: " + ev.log, ev.has("onScore"));
+        assertTrue("callbacks off the main thread: " + ev.offMain, ev.offMain.isEmpty());
+        assertFalse("progress before the failure", ev.intermediate().isEmpty());
+        JSONObject json = ev.result();
+        assertEquals(20009, json.getInt("errId"));
+        assertEquals(error, json.getString("error"));
+        assertEquals(1, json.getInt("eof"));
+        assertEquals(MockServer.APP_KEY, json.getString("applicationId"));
+        List<JSONObject> ws = entries("WS");
+        assertEquals(3, ws.size());
+        for (JSONObject c : ws) {
+            assertEquals(json.getString("tokenId"), c.getString("idempotencyKey"));
+        }
+        assertTrue(entries("POST").isEmpty());
+        assertEquals(0, server.billing().getInt("billed"));
+
+        Events next = new Events();
+        m.startRecord(realtime(), next.apart);
+        m.feed(pcm);
+        m.stopRecord();
+        Main.await("onScore", 30000, () -> next.has("onScore"));
+        assertTrue(next.result().has("result"));
+        assertTrue(next.failures.isEmpty());
+        assertEquals(1, server.billing().getInt("billed"));
+    }
+
     @Test
     public void errorFramesAfterEnd() throws Exception {
         server.fault("/sent.eval.cn", "ws-error:50200");

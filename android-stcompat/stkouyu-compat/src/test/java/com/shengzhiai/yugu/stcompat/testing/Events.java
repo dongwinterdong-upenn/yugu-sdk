@@ -1,5 +1,6 @@
 package com.shengzhiai.yugu.stcompat.testing;
 
+import com.shengzhiai.yugu.stcompat.YuguRecorderListener;
 import com.stkouyu.listener.OnInitEngineListener;
 import com.stkouyu.listener.OnPlayerListener;
 import com.stkouyu.listener.OnRecordBufferListener;
@@ -101,6 +102,54 @@ public final class Events {
                 json = result;
             }
             add(isFinal(result) ? "onScore" : "onScore(eof 0)");
+        }
+    };
+
+    /** Every onScoreFail of {@link #apart} as "errId error". */
+    public final List<String> failures = Collections.synchronizedList(new ArrayList<String>());
+
+    /** {@link #recorder} with the failures apart (SDK 2.4.0). */
+    public final YuguRecorderListener apart = new YuguRecorderListener() {
+        @Override
+        public void onStart() {
+            recorder.onStart();
+        }
+
+        @Override
+        public void onStartRecordFail(String reason) {
+            recorder.onStartRecordFail(reason);
+        }
+
+        @Override
+        public void onPause() {
+            recorder.onPause();
+        }
+
+        @Override
+        public void onTick(long millisUntilFinished, double percentUntilFinished) {
+            recorder.onTick(millisUntilFinished, percentUntilFinished);
+        }
+
+        @Override
+        public void onRecordEnd() {
+            recorder.onRecordEnd();
+        }
+
+        @Override
+        public void onRecording(int vadStatus, int soundIntensity) {
+            recorder.onRecording(vadStatus, soundIntensity);
+        }
+
+        @Override
+        public void onScore(String result) {
+            recorder.onScore(result);
+        }
+
+        @Override
+        public void onScoreFail(int errId, String error, String result) {
+            failures.add(errId + " " + error);
+            json = result;
+            add("onScoreFail");
         }
     };
 

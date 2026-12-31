@@ -14,7 +14,7 @@ import com.shengzhiai.yugu.stcompat.internal.YLog;
  */
 public final class YuguCompat {
     /** Version of the compat layer. */
-    public static final String VERSION = "2.3.0";
+    public static final String VERSION = "2.4.0";
 
     public static final int LOG_OFF = 0;
     public static final int LOG_ERROR = 1;
@@ -149,7 +149,7 @@ public final class YuguCompat {
         return CompatEngine.pendingCount();
     }
 
-    /** Version string, {@code yugu-stkouyu-compat/2.3.0 (api 1.0.62)}. */
+    /** Version string, {@code yugu-stkouyu-compat/2.4.0 (api 1.0.62)}. */
     public static String getVersion() {
         return CompatConfig.SDK_VERSION;
     }

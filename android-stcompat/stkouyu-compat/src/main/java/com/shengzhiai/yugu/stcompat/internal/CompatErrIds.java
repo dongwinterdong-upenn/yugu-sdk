@@ -56,6 +56,14 @@ public final class CompatErrIds {
         return e != null ? e.message : "error " + errId;
     }
 
+    /** {@code error} text of errId 90003: the SDK's worker thread was interrupted, not cancel(). */
+    public static final String INTERRUPTED = "评测线程被中断，没有得到结果";
+
+    /** {@code error} text of errId 90005 for an exception nobody expects while a session is evaluated. */
+    public static String unexpected(Throwable t) {
+        return "处理评测时发生意外错误: " + t;
+    }
+
     /** Placeholder for a blank or missing coreType in the 60003 text. */
     public static final String CORE_TYPE_NOT_GIVEN = "未指定";
 

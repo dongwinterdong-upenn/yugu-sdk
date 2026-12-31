@@ -427,7 +427,16 @@ public final class SkEgnEmulator {
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
-                evaluate(e, s);
+                try {
+                    evaluate(e, s);
+                } catch (Throwable x) {
+                    // an exception nobody expects still ends the session with a callback (SDK 2.4.0)
+                    YLog.e("unexpected error in the evaluation tokenId=" + s.tokenId, x);
+                    if (s.round != null) {
+                        s.round.cancel();
+                    }
+                    deliverError(e, s, ErrorTable.PROTOCOL_ERROR, CompatErrIds.unexpected(x));
+                }
             }
         }, "yugu-stcompat-skegn");
         t.setDaemon(true);
@@ -498,6 +507,8 @@ public final class SkEgnEmulator {
             RealtimeRound.Outcome o = s.round.finish();
             s.round.cancel();
             if (o.kind == RealtimeRound.Outcome.CANCELLED) {
+                // a cancelled session gets no callback, an interrupted thread does
+                deliverError(e, s, ErrorTable.CANCELLED, CompatErrIds.INTERRUPTED);
                 return;
             }
             if (o.kind == RealtimeRound.Outcome.RESULT) {
@@ -534,6 +545,7 @@ public final class SkEgnEmulator {
                 json = successJson(e, s, r.body, upload.length);
             } catch (CompatError ex) {
                 if (ex.isCancelled()) {
+                    deliverError(e, s, ErrorTable.CANCELLED, CompatErrIds.INTERRUPTED);
                     return;
                 }
                 int errId = ErrorMapper.errId(ex);
@@ -542,6 +554,12 @@ public final class SkEgnEmulator {
             }
         }
         deliver(e, s, json);
+    }
+
+    /** Error JSON through skegn_callback; {@link #deliver} drops it for a cancelled session. */
+    private static void deliverError(Engine e, Session s, int errId, String message) {
+        s.phases.error(errId);
+        deliver(e, s, Envelope.error(s.tokenId, errId, message, e.appKey));
     }
 
     /**

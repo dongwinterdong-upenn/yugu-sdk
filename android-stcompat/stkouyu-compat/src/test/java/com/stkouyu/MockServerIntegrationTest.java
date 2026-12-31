@@ -106,7 +106,7 @@ public class MockServerIntegrationTest extends CompatTestBase {
         assertEquals("/sent.eval.cn", req.getString("path"));
         assertEquals(token, req.getString("idempotencyKey"));
         assertEquals("今天天气很好", req.getJSONObject("fields").getString("refText"));
-        assertEquals("yugu-stkouyu-compat/2.3.0", req.getString("userAgent"));
+        assertEquals("yugu-stkouyu-compat/2.4.0", req.getString("userAgent"));
         JSONObject billing = server.billing();
         assertEquals(1, billing.getInt("billed"));
         assertEquals(1, billing.getJSONObject("byKey").getInt(token));
@@ -301,6 +301,35 @@ public class MockServerIntegrationTest extends CompatTestBase {
             assertEquals(r2.getString("tokenId"), log.getJSONObject(i).getString("idempotencyKey"));
         }
         assertEquals(1, server.billing().getInt("billed"));
+    }
+
+    /** SDK 2.4.0: a file whose three uploads fail reaches onScoreFail once, a wrong secret at the first. */
+    @Test
+    public void failedUploadsReachOnScoreFailOnce() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            server.fault("/sent.eval.cn", "status:503:code=50200");
+        }
+        SkEgnManager m = init(MockServer.SECRET);
+        RecordSetting s = new RecordSetting(CoreType.CN_SENT_EVAL, "今天天气很好");
+        s.setAudioPath(Fixtures.file("spec/fixtures/audio/zh_short.wav").getAbsolutePath());
+        m.existsAudioTrans(s, ev.apart);
+        Main.await("onScoreFail", 30000, () -> ev.has("onScoreFail"));
+        Main.settle(100);
+        assertEquals(1, ev.failures.size());
+        assertTrue(ev.failures.get(0), ev.failures.get(0).startsWith("20009 网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 503 code=50200 ")
+                && ev.failures.get(0).endsWith(" (attempts 3)"));
+        assertEquals(20009, ev.result().getInt("errId"));
+        assertFalse(ev.log.toString(), ev.has("onScore"));
+        assertTrue(ev.offMain.isEmpty());
+        assertEquals(3, server.log().length());
+        assertEquals(0, server.billing().getInt("billed"));
+
+        server.reset();
+        Events denied = new Events();
+        init("not-the-secret").existsAudioTrans(s, denied.apart);
+        Main.await("onScoreFail", 30000, () -> denied.has("onScoreFail"));
+        assertTrue(denied.failures.toString(), denied.failures.size() == 1 && denied.failures.get(0).startsWith("2003 "));
+        assertEquals(1, server.log().length());
     }
 
     @Test
