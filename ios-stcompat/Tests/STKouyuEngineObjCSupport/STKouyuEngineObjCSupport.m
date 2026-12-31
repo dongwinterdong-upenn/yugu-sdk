@@ -2696,6 +2696,7 @@ static NSArray<YGSTEnding *> *YGSTEndings(NSString *specDir, NSString *dir, NSUI
     NSString *temporary = @"网络或服务端临时故障，可重评，autoRetry 默认重评此码: ";
     NSString *realtime = [temporary stringByAppendingString:@"code=50200 mock upstream error (attempts 3)"];
     NSString *upload = [temporary stringByAppendingString:@"HTTP 503 code=50000 mock fault 503 (attempts 3)"];
+    NSString *lastUpload = [temporary stringByAppendingString:@"HTTP 503 code=50000 mock fault 503 (attempts 1)"];
     NSString *quota = @"套餐额度和账户余额均不足";
     NSString *zhShort = [specDir stringByAppendingPathComponent:@"fixtures/audio/zh_short.wav"];
     NSString *missing = [dir stringByAppendingPathComponent:@"missing.wav"];
@@ -2716,7 +2717,7 @@ static NSArray<YGSTEnding *> *YGSTEndings(NSString *specDir, NSString *dir, NSUI
     KYTestConfig *autoRetry = YGSTEndingFileConfig(zhShort);
     NSArray<YGSTEnding *> *all;
     noText.refText = @"";
-    autoRetry.autoRetry = YES; // played with YuguCompat.maxRetries 0: three submissions of one attempt
+    autoRetry.autoRetry = YES; // played with YuguCompat.maxRetries 0: three submissions of one attempt each
     [[NSData data] writeToFile:empty atomically:YES];
     [[NSMutableData dataWithLength:16000] writeToFile:shortFile atomically:YES];
     [[NSMutableData dataWithLength:32000 * 301] writeToFile:longFile atomically:YES];
@@ -2739,8 +2740,9 @@ static NSArray<YGSTEnding *> *YGSTEndings(NSString *specDir, NSString *dir, NSUI
         YGSTEndingOf(@"upload 503 three times", YGSTEndingFile, YGSTEndingFileConfig(zhShort), down, 20009, upload, @[
             @"1 retry 1/2 in <n> ms: HTTP 503 code=50000", @"1 retry 2/2 in <n> ms: HTTP 503 code=50000", uploadFailed
         ]),
-        YGSTEndingOf(@"autoRetry used up", YGSTEndingFile, autoRetry, down, 20009, upload, @[
-            @"1 autoRetry 1/2 in <n> ms: errId 20009", @"1 autoRetry 2/2 in <n> ms: errId 20009", uploadFailed
+        YGSTEndingOf(@"autoRetry used up", YGSTEndingFile, autoRetry, down, 20009, lastUpload, @[
+            @"1 autoRetry 1/2 in <n> ms: errId 20009", @"1 autoRetry 2/2 in <n> ms: errId 20009",
+            [@"1 evaluation failed after 3 attempt(s): errId 20009 " stringByAppendingString:lastUpload]
         ]),
         YGSTEndingOf(@"upload 40902", YGSTEndingFile, YGSTEndingFileConfig(zhShort),
                      @[ [@"status:409:code=40902:message=" stringByAppendingString:quota] ], 40902, quota,
