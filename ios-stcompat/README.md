@@ -198,7 +198,7 @@ Swift 里的方法名由编译器按头文件推导，与使用声通 framework 
 1. block 写法：给 `KYTestConfig` 设置 `onScoreFailBlock`。这次评测失败时回调 `onScoreFailBlock`，代替 `testResultBlock` 与 `onScoreBlock`，后两个 block 只收结果，写法见“生命周期示例”一节。
 2. 代理写法：代理对象遵循 `YuguTestEngineDelegate`，实现 `kyTestEngineDidScoreFail:error:json:`。评测失败时回调这个方法，代替 `kyTestEngineDidScore:`，后者只收结果。
 
-block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。只想收一次时，两个都用新写法，或只用一个。
+block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。两个都用新写法时，各收到一次。只想收一次时，只用其中一个接收结果与失败。
 
 两种写法的参数相同：
 
@@ -236,6 +236,8 @@ func messageOf(_ errId: Int) -> String {
     }
 }
 ```
+
+示例里的 `showResult` 与 `showMessage` 是应用自己的方法，`MessageOf` 要写在 `@implementation` 之前。errId 为 40902 时，请把 `error` 同时上报到应用自己的服务端，只写在手机日志里，运营人员看不到套餐已经到期。
 
 代理写法：
 
@@ -280,7 +282,7 @@ class ReadingPage: UIViewController, YuguTestEngineDelegate {
 }
 ```
 
-- 次数：每次评测最后只有一次回调，成功为 `eof` 等于 1 的结果，失败为失败回调。没有录音权限与引擎正忙时评测没有开始，由 `onStartFailBlock` 与 `finishBlock` 收到，见“回调规则”一节。主动取消的评测没有回调。
+- 次数：每次评测最后只有一次回调，成功为 `eof` 等于 1 的结果，失败为失败回调，block 与代理都用时各一次。没有录音权限与引擎正忙时评测没有开始，由 `onStartFailBlock` 与 `finishBlock` 收到，见“回调规则”一节。主动取消的评测没有回调。
 - 时间：录音太短，引擎未初始化等情况在本地就能判断，马上回调。网络或服务暂时不可用时先自动重试 2 次，仍然失败才回调。一直收不到应答时，每次请求最多等 60 秒，上传途中网络断流时也是如此。这一时间取 `serverTimeout` 与 `connectTimeout` 中较大的值，`connectTimeout` 默认 20 秒，想要更短时两项一起调。从停止录音算起，300 秒之后不再重试，已经发出的请求仍会等到自己的超时，见“重试与自动重评”一节。
 - 线程：在主线程回调。回调时引擎已经空闲，可以在失败回调中直接开始下一次评测。打开流水线评测后，下一题正在录音时除外。
 - `finishBlock` 只表示开始是否成功。引擎未初始化，内核不支持与 `refText` 为空时，`finishBlock` 收到 NO，失败回调也收到一次，提示语在其中一处给出即可。
@@ -432,7 +434,7 @@ YuguCompat.throwOnUnsupportedCoreType = YES;
 
 ## 回调规则
 
-全部回调在主线程，按发生顺序回调。一次评测在结果回调里收到一份结果 JSON 或错误 JSON，`realtime_feedback` 为 YES 时在此之前还会收到若干份 `eof` 为 0 的朗读进度 JSON，见朗读进度一节。调用 `cancelEngine` 或 `deleteEngine` 之后这次评测不再有任何回调。结果回调指 `testResultBlock` 或 `onScoreBlock`，同时回调代理的 `kyTestEngineDidScore:`。设置了 `onScoreFailBlock` 时，失败回调这个 block，代替 `testResultBlock` 与 `onScoreBlock`。代理实现了 `kyTestEngineDidScoreFail:error:json:` 时，失败回调这个方法，代替 `kyTestEngineDidScore:`。block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。只想收一次时，两个都用新写法，或只用一个。写法见“评测失败的回调”一节。
+全部回调在主线程，按发生顺序回调。一次评测在结果回调里收到一份结果 JSON 或错误 JSON，`realtime_feedback` 为 YES 时在此之前还会收到若干份 `eof` 为 0 的朗读进度 JSON，见朗读进度一节。调用 `cancelEngine` 或 `deleteEngine` 之后这次评测不再有任何回调。结果回调指 `testResultBlock` 或 `onScoreBlock`，同时回调代理的 `kyTestEngineDidScore:`。设置了 `onScoreFailBlock` 时，失败回调这个 block，代替 `testResultBlock` 与 `onScoreBlock`。代理实现了 `kyTestEngineDidScoreFail:error:json:` 时，失败回调这个方法，代替 `kyTestEngineDidScore:`。block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。两个都用新写法时，各收到一次。只想收一次时，只用其中一个接收结果与失败。写法见“评测失败的回调”一节。
 
 开始成功时 `finishBlock` 收到 YES 与 tokenId，录音与 feed 模式随后回调 `onStartBlock` 与 `kyTestEngineDidRecordStart`。开始失败时 `finishBlock` 收到 NO 与错误 JSON，其余回调与安卓平替层一致：
 
@@ -953,6 +955,7 @@ python3 tools/headers-diff.py --original /path/to/STKouyuEngine.framework/Header
 1. 真机上的录音，回放，电话等系统打断，音频路由切换，以及录音时边录边传。构建机没有麦克风，测试用 feed 与音频文件送入音频。
 2. iOS 17 及更早的系统。
 3. 语音合成与报告查询连接真实平台，两个客户端只对模拟平台测试过。
+4. 在 macOS 与 iOS 上连接真实平台评测。2026 年 10 月的核对在 Linux 上用同一套 C 核心完成。
 
 ## 常见问题
 
@@ -996,7 +999,7 @@ python3 tools/headers-diff.py --original /path/to/STKouyuEngine.framework/Header
 2. 日志中有 `no listener for the final callback` 一行。开始评测时没有传入 block，代理也没有设置或已经释放。`delegate` 是弱引用，代理对象要由应用持有。
 3. 日志中有 `KYTestEngine released` 一行。应用自己创建的引擎在评测途中释放，改用 `[KYTestEngine sharedInstance]`，或者由页面持有引擎。
 4. 在 `stopEngine` 之后调用过 `cancelEngine`，`deleteEngine` 或 `initEngine`。取消的评测不再回调。
-5. 只设置了 `onScoreFailBlock`，`finishBlock` 与 `onStartFailBlock` 都传了 nil。没有录音权限时 errId 为 60004，引擎正忙时为 60008，这两种情形评测没有开始，不回调 `onScoreFailBlock`，日志里只有一行警告。`finishBlock` 与 `onStartFailBlock` 至少要传入一个。
+5. 只设置了 `onScoreFailBlock`，`finishBlock` 与 `onStartFailBlock` 都传了 nil。没有录音权限时 errId 为 60004，引擎正忙时为 60008，这两种情形评测没有开始，不回调 `onScoreFailBlock`，日志里只有警告。`finishBlock` 与 `onStartFailBlock` 至少要传入一个。
 
 ### 停止录音之后等待时间长
 

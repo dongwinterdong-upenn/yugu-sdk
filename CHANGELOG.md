@@ -7,7 +7,7 @@
 安卓 `com.stkouyu` 与 iOS `STKouyuEngine` 两个声通平替发 `2.4.0`，其余各端版本不变。
 
 ### 新增
-- 评测失败可以走单独的回调。使用之后失败到新的回调，原来的回调只收结果，每次评测仍然只有一次最终回调。安卓开始评测时传入 `YuguRecorderListener`，失败回调 `onScoreFail(errId, error, json)`。iOS 设置 `KYTestConfig` 的 `onScoreFailBlock`，或者由代理实现 `YuguTestEngineDelegate` 的 `kyTestEngineDidScoreFail:error:json:`。iOS 的 block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。只想收一次时，两个都用新写法，或只用一个。写法见两个平替说明的评测失败的回调一节。
+- 评测失败可以走单独的回调。使用之后失败到新的回调，原来的回调只收结果，每次评测仍然只有一次最终回调。安卓开始评测时传入 `YuguRecorderListener`，失败回调 `onScoreFail(errId, error, json)`。iOS 设置 `KYTestConfig` 的 `onScoreFailBlock`，或者由代理实现 `YuguTestEngineDelegate` 的 `kyTestEngineDidScoreFail:error:json:`。iOS 的 block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。两个都用新写法时，各收到一次。只想收一次时，只用其中一个接收结果与失败。写法见两个平替说明的评测失败的回调一节。
 - 结果或失败返回时已经没有监听器，block 或代理可以回调，记录一行警告日志，写明 `tokenId` 与 errId。
 
 ### 变更

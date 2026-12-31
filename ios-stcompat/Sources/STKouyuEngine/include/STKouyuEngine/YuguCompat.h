@@ -100,8 +100,8 @@ typedef void (^YuguScoreFailBlock)(NSInteger errId, NSString *error, NSString *j
 
 /// 评测失败的 block，默认 nil。设置后，本次评测失败时回调这个 block，代替 testResultBlock 与
 /// onScoreBlock，后两个只收结果与朗读进度。不设置时错误 JSON 照旧交给 testResultBlock 与 onScoreBlock。
-/// block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。只想收一次时，
-/// 两个都用新写法，或只用一个。
+/// block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。
+/// 两个都用新写法时，各收到一次。只想收一次时，只用其中一个接收结果与失败。
 /// 网络与服务端的临时故障在自动重试用尽之后才算失败。回调时引擎已空闲，可以在其中开始下一次评测，
 /// 打开流水线评测后，下一题正在录音时除外。开始评测时读取。
 /// 录音未能开始（60004）与引擎正忙（60008）仍由 finishBlock 与 onStartFailBlock 收到。
@@ -116,8 +116,8 @@ typedef void (^YuguScoreFailBlock)(NSInteger errId, NSString *error, NSString *j
 
 /// 评测失败。实现后，评测失败时回调这个方法，代替 kyTestEngineDidScore:，后者只收结果与朗读进度。
 /// 参数同 YuguScoreFailBlock。
-/// block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。只想收一次时，
-/// 两个都用新写法，或只用一个。
+/// block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。
+/// 两个都用新写法时，各收到一次。只想收一次时，只用其中一个接收结果与失败。
 /// Swift：func kyTestEngineDidScoreFail(_ errId: Int, error: String, json: String)
 - (void)kyTestEngineDidScoreFail:(NSInteger)errId error:(NSString *)error json:(NSString *)json;
 

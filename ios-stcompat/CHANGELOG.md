@@ -10,7 +10,7 @@ STKouyuEngine 声通 iOS 平替包的版本记录。版本号遵循语义化版�
 
 1. `KYTestConfig` 的 `onScoreFailBlock`，类型为 `YuguScoreFailBlock`。设置后，这次评测失败时回调 `onScoreFailBlock`，代替 `testResultBlock` 与 `onScoreBlock`，后两个 block 只收结果。三个参数为错误码，错误说明与完整的错误 JSON，在主线程回调。
 2. `YuguTestEngineDelegate`，继承 `KYTestEngineDelegate`，另有一个可选方法 `kyTestEngineDidScoreFail:error:json:`。代理实现后，评测失败时回调这个方法，代替 `kyTestEngineDidScore:`，后者只收结果。
-3. block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。只想收一次时，两个都用新写法，或只用一个。两项都声明在 `YuguCompat.h`，用法与按 `errId` 选择提示语的写法见 README 的评测失败的回调一节。
+3. block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。两个都用新写法时，各收到一次。只想收一次时，只用其中一个接收结果与失败。两项都声明在 `YuguCompat.h`，用法与按 `errId` 选择提示语的写法见 README 的评测失败的回调一节。
 4. 日志：结果或失败返回时既没有传入 block，代理也不能接收，打印一行含 `no listener for the final callback` 的 warn 日志，写明 tokenId 与 errId。应用自己创建的 `KYTestEngine` 在评测途中释放时，打印一行含 `KYTestEngine released` 的 warn 日志。
 
 ### 变更
