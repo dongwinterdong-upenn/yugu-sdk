@@ -16,6 +16,7 @@ STKouyuEngine 声通 iOS 平替包的版本记录。版本号遵循语义化版�
 
 1. 版本号 `2.4.0`。`YuguCompat.sdkVersion` 为 `2.4.0`，User-Agent 为 `yugu-ios-stcompat-sdk/2.4.0`，`STKouyuEngineVersionNumber` 为 2.4。
 2. 不使用上面两种写法时，失败照旧以错误 JSON 回到 `testResultBlock`，`onScoreBlock` 与 `kyTestEngineDidScore:`，回调的次数，先后与内容和 `2.3.0` 相同。
+3. 日志：实时评测重连与改为整段评测时的 warn 日志写明原因，其中的中文说明此前显示为乱码，现在正常显示。
 
 ### 已知限制
 

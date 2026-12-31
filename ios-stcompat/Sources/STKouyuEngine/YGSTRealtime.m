@@ -501,8 +501,8 @@ static const int64_t kYGSTRealtimeTickMs = 250;
                  _rt.frame.read_units);
     }
     if (a.retry) {
-        YGSTLogf(YGST_LEVEL_WARN, @"session %@: realtime reconnect %d/%d in %ld ms: %s", _tokenId, _rt.call.attempt,
-                 _rt.policy.max_retries, a.delay_ms, ygst_buf_cstr(&_rt.failure));
+        YGSTLogf(YGST_LEVEL_WARN, @"session %@: realtime reconnect %d/%d in %ld ms: %@", _tokenId, _rt.call.attempt,
+                 _rt.policy.max_retries, a.delay_ms, YGSTStringFromBuf(&_rt.failure));
     }
     if (a.final) {
         [self deliverResult:YGST_ACT_SUCCESS errId:0 body:frame];
@@ -516,9 +516,9 @@ static const int64_t kYGSTRealtimeTickMs = 250;
         void (^handler)(void) = _fallbackHandler;
         _toldFallback = YES;
         ygst_timing_set_fallback(&_timing->_t, ygst_buf_cstr(&_rt.failure));
-        YGSTLogf(YGST_LEVEL_WARN, @"session %@: %@ connection failed before end (%s), evaluating in one request "
+        YGSTLogf(YGST_LEVEL_WARN, @"session %@: %@ connection failed before end (%@), evaluating in one request "
                                   @"with the same tokenId",
-                 _tokenId, _progress ? @"realtime" : @"stream", ygst_buf_cstr(&_rt.failure));
+                 _tokenId, _progress ? @"realtime" : @"stream", YGSTStringFromBuf(&_rt.failure));
         [self teardown];
         if (handler) handler();
         return;
@@ -527,9 +527,9 @@ static const int64_t kYGSTRealtimeTickMs = 250;
         _toldFallback = YES;
         ygst_timing_set_fallback(&_timing->_t, ygst_buf_cstr(&_rt.failure));
         [self stopTimer];
-        YGSTLogf(YGST_LEVEL_WARN, @"session %@: %@ connection failed before end (%s), %@ the recording goes in one "
+        YGSTLogf(YGST_LEVEL_WARN, @"session %@: %@ connection failed before end (%@), %@ the recording goes in one "
                                   @"request with the same tokenId at stopEngine",
-                 _tokenId, _progress ? @"realtime" : @"stream", ygst_buf_cstr(&_rt.failure),
+                 _tokenId, _progress ? @"realtime" : @"stream", YGSTStringFromBuf(&_rt.failure),
                  _progress ? @"progress stops," : @"streaming stops,");
     }
 }

@@ -141,6 +141,7 @@ typedef struct {
 typedef NSUInteger NSStringEncoding;
 enum {
     NSUTF8StringEncoding = 4,
+    NSMacOSRomanStringEncoding = 30,
 };
 
 typedef NS_OPTIONS(NSUInteger, NSStringCompareOptions) {

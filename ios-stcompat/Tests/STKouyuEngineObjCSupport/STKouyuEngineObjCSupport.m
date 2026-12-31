@@ -945,6 +945,19 @@ static YGSTLineCapture *YGSTCaptureLines(void) {
     return capture;
 }
 
+/// The first line with UTF-8 text read as MacRoman (a C string formatted with %s), nil without one. Text
+/// that was read right cannot be written as MacRoman, or is not UTF-8 when it is.
+static NSString *YGSTGarbledLine(YGSTLineCapture *capture) {
+    @synchronized(capture) {
+        for (NSString *line in capture.lines) {
+            NSData *bytes = [line dataUsingEncoding:NSMacOSRomanStringEncoding];
+            NSString *meant = bytes ? [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding] : nil;
+            if (meant && ![meant isEqualToString:line]) return line;
+        }
+    }
+    return nil;
+}
+
 static NSString *const kYGSTUnsupported = @"不支持的评测内核：";
 static const char *const kYGSTPort9 = "{\"appKey\":\"mock-app-key\",\"secretKey\":\"mock-secret-key\","
                                       "\"cloud\":{\"server\":\"http://127.0.0.1:9\"}}";
@@ -2462,6 +2475,10 @@ static NSString *YGSTPipelineFallbackChecks(KYTestEngine *engine, YGSTTestGate *
     requestsB = YGSTPipeRequests(base, b.tokenId, timeout);
     EXPECT(([requestsA isEqualToArray:@[ @"WS ws-kill-after:1", @"POST -" ]]), [requestsA description]);
     EXPECT(([requestsB isEqualToArray:@[ @"WS -" ]]), [requestsB description]);
+    // the system's description of the lost connection is readable in the log line
+    EXPECT(([capture countWith:@[ a.tokenId, @"stream connection failed before end (" ]] == 1),
+           YGSTPipeContext(@"no line of A's lost connection", events, gate, capture));
+    EXPECT(!YGSTGarbledLine(capture), YGSTGarbledLine(capture));
     billing = YGSTMockCall(base, @"GET", @"/__mock/billing", nil, timeout);
     EXPECT([billing[@"billed"] integerValue] == 2 && [billing[@"byKey"][a.tokenId] integerValue] == 1, [billing description]);
     for (NSDictionary *rec in billing[@"records"]) {

@@ -463,7 +463,7 @@ NSString *YGSTResultJSON(YGSTUploadResult *result, NSString *tokenId, NSString *
     r.signature = [NSString stringWithUTF8String:sig];
     ygst_buf_free(&body);
     if (!r.url) {
-        if (error) *error = [NSString stringWithFormat:@"invalid platform URL %s", url];
+        if (error) *error = [NSString stringWithFormat:@"invalid platform URL %@", [NSString stringWithUTF8String:url]];
         return nil;
     }
     return r;
