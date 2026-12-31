@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # CI of the iOS Shengtong drop-in package (ios-stcompat) on a macOS runner with Xcode 15 or later.
-# This is the authoritative build of the Objective-C layer; GitHub Actions runs it on macos-14 with
-# Xcode 15.4 (.github/workflows/ci.yml).
+# This is the authoritative build of the Objective-C layer; GitHub Actions runs it on macos-15 with
+# Xcode 16.4 (.github/workflows/ci.yml).
 #
 #   ci/ios-stcompat-macos.sh
 #

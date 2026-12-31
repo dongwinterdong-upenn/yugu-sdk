@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI step "ios-macos" (macOS runner with Xcode 15 or newer; GitHub macos-14 runs Xcode 15.4):
+# CI step "ios-macos" (macOS runner with Xcode 15 or newer; GitHub macos-15 runs Xcode 16.4):
 #   1. swift build and swift test on macOS with coverage, integration tests included (real URLSession
 #      WebSocket transport against the mock platform);
 #   2. xcodebuild build and test of the package on an iOS Simulator with coverage (unit tests; the
