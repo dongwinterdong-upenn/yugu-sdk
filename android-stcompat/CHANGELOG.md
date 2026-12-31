@@ -2,6 +2,30 @@
 
 `com.shengzhiai.yugu:stkouyu-compat` 的版本记录。格式参照 Keep a Changelog，版本号遵循语义化版本，破坏性变更只在主版本号升级时出现。
 
+## 版本 `2.4.0` 2026-12-31
+
+评测失败可以走单独的回调，没有取消的评测最后一定有一次回调。
+
+### 新增
+
+- `com.shengzhiai.yugu.stcompat.YuguRecorderListener` 继承 `OnRecorderListener`，另有一个方法 `onScoreFail(int errId, String error, String json)`。`startRecord`，`existsAudioTrans` 与 `setOnRecorderListener` 传入 `YuguRecorderListener` 时，评测失败只回调 `onScoreFail`，`onScore` 只收结果。三个参数为错误编号，错误说明与完整的错误 JSON，在主线程回调。按 `errId` 选择提示语的写法见 README 的评测失败的回调一节。
+- 日志：结果或失败返回时已经没有监听器可以回调，记录一条 `no listener for the final callback` 的 WARN 日志，写明 `tokenId` 与 errId。在回调之前调用了 `clearActivityListener()`，或者开始评测时没有传监听器，都属于这种情形。
+
+### 变更
+
+- 等待结果的线程被中断时回调 errId 90003，此前没有回调，引擎一直处于忙碌状态。
+- 评测过程中发生意外错误时回调 errId 90005，`error` 给出原因，同时记录一条 ERROR 日志，此前异常在 SDK 的线程上抛出，应用会因此退出。上述两项同样适用于 `SkEgn`，经 `skegn_callback` 回调。
+- 打开麦克风时系统抛出其他异常，同样按麦克风不可用回调 `onStartRecordFail`，使用 `OnRecordListener` 时为 errId 60004，此前异常抛给 `startRecord` 的调用方。
+- `getSDKVersion()` 返回 `yugu-stkouyu-compat/2.4.0 (api 1.0.62)`，请求头 `User-Agent` 为 `yugu-stkouyu-compat/2.4.0`。
+
+### 与声通 SDK 的差异
+
+- 声通 SDK 没有单独的失败回调。`YuguRecorderListener` 在 `com.shengzhiai.yugu.stcompat` 包中，`com.stkouyu` 包的接口与声通 jar 一致。
+
+### 破坏性变更
+
+- 无。传入 `OnRecorderListener` 或 `OnRecordListener` 时，失败照旧以错误 JSON 回调 `onScore` 或 `onRecordEnd(json)`，回调的次数，先后与内容和 `2.3.0` 相同。
+
 ## 版本 `2.3.0` 2026-10-14
 
 连续评测：一组题可以连着读，上一题的结果返回之前即可开始下一题。

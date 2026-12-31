@@ -1,6 +1,6 @@
 # 声通安卓平替接入说明
 
-`com.shengzhiai.yugu:stkouyu-compat:2.3.0` 是声通 `17kouyu_1.0.0.jar` 的平替 AAR。`com.stkouyu` 包中的公共类，接口，方法，字段与常量都与声通 jar 一致，评测在优谷雅言云平台完成。接入方替换依赖，删除 `.so` 文件之后，原有代码不改动即可编译运行，需要更换的只有 appKey 与 secretKey，服务地址可选。
+`com.shengzhiai.yugu:stkouyu-compat:2.4.0` 是声通 `17kouyu_1.0.0.jar` 的平替 AAR。`com.stkouyu` 包中的公共类，接口，方法，字段与常量都与声通 jar 一致，评测在优谷雅言云平台完成。接入方替换依赖，删除 `.so` 文件之后，原有代码不改动即可编译运行，需要更换的只有 appKey 与 secretKey，服务地址可选。
 
 各端平替层的概览与切换步骤见仓库根目录 [SHENGTONG-MIGRATION.md](../SHENGTONG-MIGRATION.md)，版本兼容矩阵见 [COMPATIBILITY.md](../COMPATIBILITY.md)。
 
@@ -9,7 +9,7 @@
 | 项目 | 说明 |
 |---|---|
 | 对应的声通版本 | `17kouyu_1.0.0.jar`，`Build.VERSION` 为 `1.0.62` |
-| 平替层版本 | `2.3.0`，`getSDKVersion()` 返回 `yugu-stkouyu-compat/2.3.0 (api 1.0.62)` |
+| 平替层版本 | `2.4.0`，`getSDKVersion()` 返回 `yugu-stkouyu-compat/2.4.0 (api 1.0.62)` |
 | 系统要求 | Android 5.0 及更高版本，`minSdk 21` |
 | 字节码版本 | Java 8 |
 | 运行时依赖 | 无，网络请求用 `HttpURLConnection`，边录边传与朗读进度用 AAR 内置的 WebSocket 客户端，录音用 `AudioRecord`，JSON 用系统自带的 `org.json` |
@@ -56,11 +56,11 @@ dependencyResolutionManagement {
 
 ```groovy
 dependencies {
-    api 'com.shengzhiai.yugu:stkouyu-compat:2.3.0'
+    api 'com.shengzhiai.yugu:stkouyu-compat:2.4.0'
 }
 ```
 
-不使用远程仓库时，把 `stkouyu-compat-2.3.0.aar` 放进 `libs` 目录，依赖写成 `api files('libs/stkouyu-compat-2.3.0.aar')`。AAR 没有传递依赖，单个文件即可使用。依赖方式保持 `api`，依赖 `stkouyu_evaluation` 的其他模块照常访问 `com.stkouyu` 中的类。
+不使用远程仓库时，把 `stkouyu-compat-2.4.0.aar` 放进 `libs` 目录，依赖写成 `api files('libs/stkouyu-compat-2.4.0.aar')`。AAR 没有传递依赖，单个文件即可使用。依赖方式保持 `api`，依赖 `stkouyu_evaluation` 的其他模块照常访问 `com.stkouyu` 中的类。
 
 ### 需要删除的文件与配置
 
@@ -93,37 +93,109 @@ manager.initEngine("优谷雅言 appKey", "优谷雅言 secretKey", userId, sett
 ## 生命周期示例
 
 ```java
-// 创建：进入评测页面时
-SkEgnManager manager = SkEgnManager.getInstance(context);
-EngineSetting es = EngineSetting.getInstance(context).setOnInitEngineListener(new OnInitEngineListener() {
-    @Override public void onStartInitEngine() { }
-    @Override public void onInitEngineSuccess() { /* 可以开始评测 */ }
-    @Override public void onInitEngineFailed(String reason) { /* appKey 为空，地址不合法等 */ }
-});
-manager.initEngine(appKey, secretKey, userId, es);
+SkEgnManager manager;
 
-// 使用：每道题一次
-RecordSetting rs = new RecordSetting(CoreType.CN_SENT_EVAL, "今天天气很好");
-rs.setDuration(15000);
-manager.startRecord(rs, new OnRecorderListener() {
-    @Override public void onStart() { }
-    @Override public void onStartRecordFail(String reason) { }
-    @Override public void onPause() { }
-    @Override public void onTick(long millisUntilFinished, double percentUntilFinished) { }
-    @Override public void onRecordEnd() { }
-    @Override public void onRecording(int vadStatus, int soundIntensity) { }
-    @Override public void onScore(String json) {
-        // 结果 JSON 或错误 JSON，见“结果 JSON”与“错误 JSON”两节
-    }
-});
-manager.stopRecord();
+// 进入评测页面时调用一次
+void openEngine(Context context) {
+    manager = SkEgnManager.getInstance(context);
+    EngineSetting setting = EngineSetting.getInstance(context);
+    setting.setOnInitEngineListener(new OnInitEngineListener() {
+        @Override public void onStartInitEngine() { }
+        @Override public void onInitEngineSuccess() { /* 可以开始评测 */ }
+        @Override public void onInitEngineFailed(String reason) { /* appKey 为空，地址不合法等 */ }
+    });
+    manager.initEngine(appKey, secretKey, userId, setting);
+}
 
-// 释放：离开页面时，可以重复调用
-manager.clearActivityListener();
-manager.recycle();
+// 每道题开始时调用
+void startItem(String refText) {
+    RecordSetting rs = new RecordSetting(CoreType.CN_SENT_EVAL, refText);
+    rs.setDuration(15000);
+    manager.startRecord(rs, new YuguRecorderListener() {
+        @Override public void onStart() { }
+        @Override public void onStartRecordFail(String reason) { /* 没有录音权限，上一题还没有返回结果等 */ }
+        @Override public void onPause() { }
+        @Override public void onTick(long millisUntilFinished, double percentUntilFinished) { }
+        @Override public void onRecording(int vadStatus, int soundIntensity) { }
+        @Override public void onRecordEnd() { /* 录音结束，等待结果 */ }
+        @Override public void onScore(String json) {
+            showResult(json); // 评测结果，见“结果 JSON”一节
+        }
+        @Override public void onScoreFail(int errId, String error, String json) {
+            Log.w("reading", "评测失败 " + json);
+            showMessage(messageOf(errId, error)); // 见“评测失败的回调”一节
+        }
+    });
+}
+
+// 学生读完时调用，之后等待 onScore 或 onScoreFail
+void stopItem() {
+    manager.stopRecord();
+}
+
+// 离开评测页面时调用，可以重复调用
+void closeEngine() {
+    manager.clearActivityListener();
+    manager.recycle();
+}
 ```
 
+`YuguRecorderListener` 在 `com.shengzhiai.yugu.stcompat` 包中，`2.4.0` 起提供，原来使用 `OnRecorderListener` 的代码不用改，见“评测失败的回调”一节。
+
+`clearActivityListener()` 与 `recycle()` 只在离开页面时调用。在 `stopRecord()` 之后马上调用时，等待中的结果与失败都不再回调，界面会停在等待状态。
+
 `recycle()` 释放录音器，播放器，工作线程与全部监听器引用，重复调用不报错。`recycle()` 之后再次评测需要重新 `initEngine`。`cancel()` 与拼写有误的同名方法 `cancle()` 停止当前评测，丢弃音频，之后不再有回调。
+
+## 评测失败的回调
+
+`2.4.0` 起，评测失败可以走单独的回调。`com.shengzhiai.yugu.stcompat.YuguRecorderListener` 继承 `OnRecorderListener`，另有一个方法 `onScoreFail(int errId, String error, String json)`。开始评测时用 `YuguRecorderListener` 代替 `OnRecorderListener`，失败就只到 `onScoreFail`，`onScore` 只收结果，其余回调不变。`startRecord`，`existsAudioTrans` 与 `setOnRecorderListener` 都可以传入，写法见“生命周期示例”一节。
+
+| 参数 | 说明 |
+|---|---|
+| `errId` | 错误编号，全部取值见“errId 表”一节 |
+| `error` | 错误说明，可能含技术细节，用于日志与排查 |
+| `json` | 完整的错误 JSON，格式见“错误 JSON”一节 |
+
+给用户看的提示语按 `errId` 选择：
+
+```java
+static String messageOf(int errId, String error) {
+    switch (errId) {
+        case 20009:
+            return "网络或服务暂时不可用，请稍后再试";
+        case 60002:
+        case 60005:
+            return "录音太短，请重新录音";
+        case 40902: // 额度用完或套餐到期，平台给出的说明可以直接显示
+            return error;
+        default:
+            return "评测失败，请再试一次，错误码 " + errId;
+    }
+}
+```
+
+- 次数：每次评测最后只有一次回调，成功为 `eof` 等于 1 的 `onScore`，失败为 `onScoreFail`，录音没有开始为 `onStartRecordFail`。主动取消的评测没有回调。
+- 时间：录音太短，引擎未初始化等情况在本地就能判断，马上回调。网络或服务暂时不可用时先自动重试 2 次，仍然失败才回调，一般在停止录音后十几秒，长段落更久。一直收不到应答时要等到读取超时，默认 120 秒，可以用 `setServerTimeout` 调短，见“重试与幂等”一节。
+- 线程：在主线程回调。回调时引擎已经空闲，可以在 `onScoreFail` 中直接开始下一次评测。
+- 继续使用 `OnRecorderListener` 时，失败照旧以错误 JSON 回调 `onScore`，错误 JSON 有 `errId`，结果 JSON 没有。
+- 使用 `OnRecordListener` 时，失败照旧以错误 JSON 回调 `onRecordEnd(json)`，按 `errId` 判断：
+
+```java
+@Override public void onRecordEnd(String json) {
+    JSONObject o;
+    try {
+        o = new JSONObject(json);
+    } catch (JSONException e) {
+        return;
+    }
+    int errId = o.optInt("errId");
+    if (errId != 0) {
+        showMessage(messageOf(errId, o.optString("error")));
+    } else {
+        showResult(json);
+    }
+}
+```
 
 ## 支持的评测内核
 
@@ -176,7 +248,7 @@ startRecord rejected (errId 60003): 不支持的评测内核：open.eval
 {"tokenId":"3f0b6a1c9d2e4f5a8b7c6d5e4f3a2b1c","errId":60003,"error":"不支持的评测内核：open.eval","eof":1,"applicationId":"your-app-key"}
 ```
 
-- `startRecord` 与 `existsAudioTrans`：经 `onScore` 或 `onRecordEnd(json)` 回调，回调方式与 `2.1.2` 相同。
+- `startRecord` 与 `existsAudioTrans`：经 `onScore` 或 `onRecordEnd(json)` 回调，传入 `YuguRecorderListener` 时经 `onScoreFail` 回调。
 - `SkEgn.skegn_start`：返回 0，随即在主线程经 `skegn_callback` 回调这一错误 JSON，不必等到 `skegn_stop`。这次评测之后调用 `skegn_feed` 与 `skegn_stop` 都返回 -1，`skegn_get_last_error()` 分别为 21 与 24，与 iOS 平替层一致。
 
 开发阶段需要立即暴露这类问题时，打开抛异常开关：
@@ -230,7 +302,7 @@ RecordSetting 的字段按下表转成平台表单字段。值为空的字段不
 2. `onRecording(vad_status, sound_intensity)`：开启 VAD 或 `needSoundIntensity` 时约每 100 毫秒一次，VAD 状态变化时立即回调。状态 0 为未开始说话，1 为说话中，2 为说话结束，音强取 0 到 100
 3. `onTick(millisUntilFinished, percentUntilFinished)`：设置 `duration` 后每隔 `durationInterval` 毫秒一次，默认 100 毫秒。第二个参数为剩余时长占总时长的百分比，从 100 降到 0
 4. `onRecordEnd`：录音结束，开始评测
-5. `onScore(json)`：结果 JSON 或错误 JSON，`eof` 为 1，每次评测只回调一次。`realtime_feedback` 设为 1 时另有 `eof` 为 0 的中间结果，都在这一次之前，见“朗读进度”一节
+5. `onScore(json)`：结果 JSON 或错误 JSON，`eof` 为 1，每次评测只回调一次。传入 `YuguRecorderListener` 时，评测失败改为回调 `onScoreFail`，不再回调 `onScore`，见“评测失败的回调”一节。`realtime_feedback` 设为 1 时另有 `eof` 为 0 的中间结果，都在这一次之前，见“朗读进度”一节
 
 `OnRecordListener` 有 `onRecordStart`，`onRecording` 与 `onRecordEnd(json)` 三个回调，结果 JSON 与错误 JSON 都经 `onRecordEnd(json)` 返回，没有中间结果的回调。`setOnRecordBufferListener` 设置的监听器在主线程收到每段录音 PCM 的副本。
 
@@ -243,6 +315,8 @@ RecordSetting 的字段按下表转成平台表单字段。值为空的字段不
 | 引擎未初始化 | `onScore`，errId 60007 | `onRecordEnd(json)`，errId 60007 |
 | 不支持的评测内核 | `onScore`，errId 60003。开关打开时抛出异常，见“不支持的内核”一节 | `onRecordEnd(json)`，errId 60003。开关打开时抛出异常 |
 | refText 为空 | `onScore`，errId 60006 | `onRecordEnd(json)`，errId 60006 |
+
+传入 `YuguRecorderListener` 时，表中经 `onScore` 回调的三种情形改为 `onScoreFail`，`onStartRecordFail` 不变。
 
 `getEngineStatus()` 返回的状态：
 
@@ -487,6 +561,8 @@ void startItem(final int index) {
 
 ## 错误 JSON
 
+评测失败时，`onScoreFail` 的第三个参数，`OnRecorderListener` 的 `onScore` 与 `OnRecordListener` 的 `onRecordEnd(json)` 收到的都是这一格式：
+
 ```json
 {"tokenId":"3f0b6a1c9d2e4f5a8b7c6d5e4f3a2b1c","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 503 code=50200 上游评测服务暂不可用 (attempts 3)","eof":1,"applicationId":"your-app-key"}
 ```
@@ -505,7 +581,8 @@ void startItem(final int index) {
 | 60007 | 引擎未初始化 | 先调用 `initEngine` |
 | 60008 | 引擎正忙，上一次评测未结束 | 等待结果，或调用 `cancel` |
 | 60009 | 音频大于 50 MB，或 WAV 与 PCM 音频长于 300 秒 | 缩短音频 |
-| 90005 | 平台响应无法解析 | 检查网络代理，联系技术支持 |
+| 90003 | 等待结果的线程被中断，没有得到结果 | 重新评测 |
+| 90005 | 平台响应无法解析，或评测过程中发生意外错误，`error` 给出原因 | 检查网络代理，联系技术支持 |
 | 90011 | TLS 证书校验失败 | 检查系统时间与网络代理 |
 | 平台业务码 | 例如 40001 参数校验失败，40100 未认证，40300 无权限，2003 签名验证失败，2010 appKey 不存在，40902 额度不足，42903 沙箱当日调用次数达到上限 | 完整码表见仓库根目录 [ERRORS.md](../ERRORS.md) |
 
@@ -515,7 +592,7 @@ void startItem(final int index) {
 
 - 每次评测生成一个 `tokenId`，这次评测的全部请求都用这个 `tokenId` 作为 `Idempotency-Key`。网络重试与 `autoRetry` 重新提交复用同一个值，平台对同一个值只计费一次。
 - 连接失败，读取超时，HTTP 408，425，429，500，502，503，504 以及码表标为可重试的业务码自动重试 2 次，间隔约 200 毫秒与 400 毫秒，各有 30 % 的随机浮动。响应带 `Retry-After` 时按其等待，最长 30 秒。每次重试都写一条 WARN 日志。
-- 参数错误，鉴权失败等不可重试的错误不重试，直接回调。
+- 参数错误，鉴权失败等不可重试的错误不重试，直接回调。可重试的错误在重试用尽之后才回调失败，见“评测失败的回调”一节。
 - 一次提交含重试的总时长上限为 300 秒，`autoRetry` 的每次重新提交另计。
 - `RecordSetting.setAutoRetry(true)` 时，错误 JSON 的 errId 若在 `errIds` 中，默认值为 `["20009"]`，同一段音频用同一个 `tokenId` 重新提交，最多再提交 2 次。
 - 连接超时取 `EngineSetting.setConnectTimeout`，默认 10 秒。读取超时依次取 `RecordSetting.setServerTimeout` 与 `EngineSetting.setServerTimeout`，默认 120 秒。实时评测通道使用同样的连接超时与读取超时。
@@ -695,6 +772,7 @@ reports.getReportAsync(recordId, options, new ReportClient.Callback() {
 | 实时反馈 | `realtime_feedback` 开启时有中间结果 | 同样有中间结果，`onScore` 收到 `eof` 为 0 的 JSON，`result.words` 为新读到的字或词，结构同声通，分数只表示是否与参考文本一致。另有 `result.progress` 逐字给出朗读状态。需要访问平台的 wss 地址，连不上时退回整段上传，只有最终结果。`OnRecordListener` 没有中间结果 |
 | 上传方式 | 录音过程中上传 | 默认同样边录边传，需要访问平台的 wss 地址，连不上时停止录音后整段上传。`YuguCompat.setStreamUpload(false)` 改为停止录音后整段上传 |
 | 连续评测 | 一次评测一题，上一题的结果返回之前引擎正忙 | 默认相同。`YuguCompat.setMaxPendingEvaluations(n)` 之后，上一题停止录音即可开始下一题，最多 n 题同时等待结果，见“连续评测”一节 |
+| 评测失败 | 错误 JSON 经 `onScore` 或 `onRecordEnd(json)` 返回 | 默认相同。传入 `YuguRecorderListener` 时改为回调 `onScoreFail`，见“评测失败的回调”一节 |
 | 授权文件 | 需要 provision 文件 | 不需要，`updateProvision` 返回 true，`inquireProvision` 回调 `{"provision":"cloud","message":"cloud mode, no provision file needed"}` |
 | VAD | 引擎内置 | 本地能量 VAD，状态取值相同 |
 | 日志上传 | `LogCat` 定时上传 | 只写本地文件，`pushLog` 与 `pushLogManually` 不上传 |
@@ -710,14 +788,14 @@ reports.getReportAsync(recordId, options, new ReportClient.Callback() {
 `tools/api-diff/run.sh` 核对平替 AAR 与接入方手中的声通 jar 接口是否一致，接入方可以用自己的 jar 运行：
 
 ```bash
-tools/api-diff/run.sh path/to/17kouyu_1.0.0.jar stkouyu-compat-2.3.0.aar --report-dir api-diff-report
+tools/api-diff/run.sh path/to/17kouyu_1.0.0.jar stkouyu-compat-2.4.0.aar --report-dir api-diff-report
 ```
 
 核对分两步。第一步用 japicmp `0.23.1` 检查公共与受保护元素的二进制兼容与源码兼容，japicmp 在首次运行时从 Maven Central 下载，校验 SHA-1 与 SHA-256 后存入 `tools/api-diff/lib`。随后严格检查 japicmp 的报告，注解与修饰符的变化也算差异，只容许类文件版本从 Java 7 升到 Java 8。第二步用 javap 逐条比对类声明，成员签名，泛型签名，异常声明与常量值，`native` 修饰符除外。发现缺失或改变的元素时退出码为 1，报告写入 `--report-dir` 指定的目录。
 
 运行条件为 JDK 11 或更高版本，bash，首次运行还需要 curl 或 wget。环境变量 `JAPICMP_JAR` 可以指定已下载的 japicmp，`ANDROID_JAR` 可以指定 `android.jar`。
 
-`2.3.0` 与声通 `1.0.0` jar 的核对结果：39 个公共类，480 个公共与受保护成员，缺失 0 个，改变 0 个，多出的公共类只有 `com.stkouyu.YuguCompat`，连续评测的三个方法也在这个类中。`TtsClient` 与 `ReportClient` 等新增的类在 `com.shengzhiai.yugu.stcompat` 包中，不在声通 jar 的包内，不影响核对。
+`2.4.0` 与声通 `1.0.0` jar 的核对结果：39 个公共类，480 个公共与受保护成员，缺失 0 个，改变 0 个，多出的公共类只有 `com.stkouyu.YuguCompat`，连续评测的三个方法也在这个类中。`TtsClient`，`ReportClient` 与 `YuguRecorderListener` 等新增的类在 `com.shengzhiai.yugu.stcompat` 包中，不在声通 jar 的包内，不影响核对。
 
 ## 构建与测试
 
@@ -729,7 +807,7 @@ api-compat-test/run.sh
 ../ci/android-stcompat.sh
 ```
 
-单元测试与 Robolectric 测试覆盖参数映射，结果与错误 JSON，errId 映射，WAV 读写，VAD，状态机，autoRetry，生命周期，回调线程与 `SkEgn` 接口，以及朗读进度的中间结果，实时评测通道的退回与重连，WebSocket 客户端的握手，掩码，分片，心跳，关闭与帧大小上限。`2.1.1` 增加的测试覆盖边录边传的默认与关闭，permessage-deflate 的协商，压缩消息的解压与解压后的大小上限，gzip 结果的解压，`timing=1` 的发送条件与从结果中删除，分段耗时日志的内容与日志中没有密钥。压缩测试使用测试内的 WebSocket 服务端，分别在保留与不保留压缩上下文时压缩消息。`2.2.0` 增加的测试覆盖不支持内核的错误文字，各个入口的 WARN 日志，`skegn_start` 立即回调与之后 `skegn_feed` 和 `skegn_stop` 的返回值，抛异常开关在各个入口的行为，`TtsClient` 与 `ReportClient` 的请求，签名，重试，错误码，线程与日志，在平台模拟服务上的语音合成，报告查询与等待终稿，以及分段耗时日志中的 `recordId`。`2.3.0` 增加的测试覆盖连续评测：关闭时与 `2.2.0` 相同的拒绝，三题连着录音，结果按完成的先后发给各自的监听器，中间结果不串题，上限，取消，释放与去掉监听器，等待结果的一题退回整段上传，固定的 `recordName` 不覆盖等待结果的录音，文件评测与 `STRecorder` 录好的文件，状态，等待个数，音频焦点与日志，以及报告查询遇到 `partial` 时继续等待。这些测试使用测试内的实时评测通道与 HTTP 传输，由测试决定每个结果何时返回，另有两项在平台模拟服务上用真实的 WebSocket 与 HTTP 连接同时评测多题。集成测试启动仓库中 `tools/mock-server` 的平台模拟服务，需要 Node 20 与 `tools/mock-server/node_modules`。`api-compat-test` 中的代码按声通接口编写，分别对声通 jar 与平替 AAR 用 javac 编译，两次都要通过。声通 jar 不随仓库分发，路径由环境变量 `ST_ORIGINAL_JAR` 指定，文件不存在时跳过这一项，同时给出提示。
+单元测试与 Robolectric 测试覆盖参数映射，结果与错误 JSON，errId 映射，WAV 读写，VAD，状态机，autoRetry，生命周期，回调线程与 `SkEgn` 接口，以及朗读进度的中间结果，实时评测通道的退回与重连，WebSocket 客户端的握手，掩码，分片，心跳，关闭与帧大小上限。`2.1.1` 增加的测试覆盖边录边传的默认与关闭，permessage-deflate 的协商，压缩消息的解压与解压后的大小上限，gzip 结果的解压，`timing=1` 的发送条件与从结果中删除，分段耗时日志的内容与日志中没有密钥。压缩测试使用测试内的 WebSocket 服务端，分别在保留与不保留压缩上下文时压缩消息。`2.2.0` 增加的测试覆盖不支持内核的错误文字，各个入口的 WARN 日志，`skegn_start` 立即回调与之后 `skegn_feed` 和 `skegn_stop` 的返回值，抛异常开关在各个入口的行为，`TtsClient` 与 `ReportClient` 的请求，签名，重试，错误码，线程与日志，在平台模拟服务上的语音合成，报告查询与等待终稿，以及分段耗时日志中的 `recordId`。`2.3.0` 增加的测试覆盖连续评测：关闭时与 `2.2.0` 相同的拒绝，三题连着录音，结果按完成的先后发给各自的监听器，中间结果不串题，上限，取消，释放与去掉监听器，等待结果的一题退回整段上传，固定的 `recordName` 不覆盖等待结果的录音，文件评测与 `STRecorder` 录好的文件，状态，等待个数，音频焦点与日志，以及报告查询遇到 `partial` 时继续等待。这些测试使用测试内的实时评测通道与 HTTP 传输，由测试决定每个结果何时返回，另有两项在平台模拟服务上用真实的 WebSocket 与 HTTP 连接同时评测多题。`2.4.0` 增加的测试覆盖评测失败的回调：传入 `OnRecorderListener` 与 `OnRecordListener` 时，各种结束方式的回调与日志同 `2.3.0` 逐字相同，传入 `YuguRecorderListener` 时失败只回调一次 `onScoreFail`，覆盖实时评测通道三次失败，整段上传失败，录音过短，引擎未初始化，不支持的内核，连续评测时各题各自回调，回调线程与时刻，以及评测过程中发生意外错误或线程被中断时同样有回调。集成测试启动仓库中 `tools/mock-server` 的平台模拟服务，需要 Node 20 与 `tools/mock-server/node_modules`。`api-compat-test` 中的代码按声通接口编写，分别对声通 jar 与平替 AAR 用 javac 编译，两次都要通过。声通 jar 不随仓库分发，路径由环境变量 `ST_ORIGINAL_JAR` 指定，文件不存在时跳过这一项，同时给出提示。
 
 沙箱集成测试 `SandboxIntegrationTest` 按声通接入方的写法调用真实平台，覆盖句子评测，段落逐字得分，未知 appKey 的鉴权错误，录音下载地址，朗读进度，边录边传时最终结果的压缩与平台耗时，以及整段上传时的 `Server-Timing`，每次运行最多 9 次平台调用，实时评测连接也计入。朗读进度一项按实时速度送入 `spec/fixtures/audio/zh_progress.wav`。设置环境变量 `YUGU_SANDBOX_APPKEY` 与 `YUGU_SANDBOX_SECRET` 后运行，`YUGU_SANDBOX_BASE` 默认为 `https://open.shengzhiai.com`，平台地址经 `EngineSetting.setServerAddress` 设置。未设置密钥时这些测试跳过，`./gradlew test` 照常通过。
 
@@ -752,6 +830,14 @@ api-compat-test/run.sh
 ### 开始录音立即失败
 
 `onStartRecordFail` 的参数给出原因。常见原因是没有在运行时申请 `RECORD_AUDIO` 权限，或其他应用占用了麦克风。上一次评测的结果尚未返回时会收到 `engine is busy`。打开连续评测后，收到 `engine is busy` 说明录音仍在进行，或者等待结果的评测已多于上限，见“连续评测”一节。
+
+### 评测失败后界面没有反馈
+
+评测失败时日志有一行 `evaluation failed`，写明 errId 与原因，随后回调开始评测时传入的监听器。界面没有变化时检查这几项：
+
+- `onScore` 中只处理了评测结果。失败时收到的是错误 JSON，没有 `result`。改用 `YuguRecorderListener`，或者先判断 `errId`，写法见“评测失败的回调”一节。
+- 日志中有 `no listener for the final callback` 一行。回调时监听器已经清除，常见原因是在 `stopRecord()` 之后马上调用了 `clearActivityListener()`，也可能是开始评测时没有传监听器。
+- 调用过 `cancel()` 或 `recycle()`。取消的评测不再回调。
 
 ### 评测返回 2003 或 2010
 
