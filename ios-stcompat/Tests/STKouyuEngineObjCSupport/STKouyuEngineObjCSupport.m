@@ -3099,6 +3099,7 @@ static NSString *YGSTPlayOnce(KYTestEngine *engine, NSString *base, KYTestConfig
     NSString *tokenId;
     for (NSString *f in faults) [queue addObject:@{@"match" : [@"/" stringByAppendingString:test.coreTypeNS], @"fault" : f}];
     if (queue.count) YGSTMockCall(base, @"POST", @"/__mock/faults", @{@"faults" : queue}, timeout);
+    test.recordPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"yugu-record"];
     tokenId = YGSTHearStart(engine, test, YES, h);
     YGSTPipeFeedAll(engine, pcm, 0, pcm.length);
     [engine stopEngine];
@@ -3258,7 +3259,8 @@ NSString *YGSTCheckFailureAmongPending(NSString *baseURL, NSString *specDir, NST
     for (NSString *line in all.lines) {
         if ([line isEqualToString:@"kyTestEngineDidScore: result"]) results++;
     }
-    if (!failure && (results != 2 || all.lines.count != 9 ||
+    // of each evaluation: start, end, the recording file, the final
+    if (!failure && (results != 2 || all.lines.count != 12 ||
                      ![all.lines containsObject:YGSTFailLine(@"kyTestEngineDidScoreFail:", 20009, error, json)])) {
         failure = YGSTPipeContext(@"the delegate", all.lines, nil, capture);
     }
@@ -3600,6 +3602,7 @@ NSString *YGSTCheckReadmePages(NSString *baseURL, NSString *specDir, NSTimeInter
     }
     YGSTSettle(0.3);
     shown = [YGSTShown() copy];
+    EXPECT(engine.delegate == page, @"the delegate is weak: the page is kept until here");
     engine.delegate = nil;
     [engine deleteEngine];
     EXPECT([want isEqualToArray:shown], YGSTPipeContext(@"what the page showed", shown, nil, nil));

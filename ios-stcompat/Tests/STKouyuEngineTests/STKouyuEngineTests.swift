@@ -29,7 +29,10 @@ class UIViewController: NSObject {
 private var shown: [String] = []
 
 extension UIViewController {
-    fileprivate func showResult(_ json: String) { shown.append(json.contains("\"recordId\":\"eval_") ? "result" : json) }
+    fileprivate func showResult(_ json: String) {
+        let parsed = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        shown.append((parsed?["recordId"] as? String)?.hasPrefix("eval_") == true ? "result" : json)
+    }
     fileprivate func showMessage(_ message: String) { shown.append(message) }
 }
 
@@ -736,6 +739,7 @@ final class EvaluationEndingTests: XCTestCase {
             let end = Date(timeIntervalSinceNow: 30)
             while shown.count == count, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
         }
+        XCTAssertTrue(engine.delegate === page) // weak: the page is kept until here
         engine.delegate = nil
         engine.delete()
         XCTAssertEqual(shown, ["result", "评测失败，请再试一次，错误码 60001"])

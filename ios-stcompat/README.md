@@ -869,7 +869,7 @@ ReportClient.fromEngine().getReport("eval_3fb45f4c8e71", options: options) { res
 3. 日志不含 secretKey，签名与音频内容，appKey 只记前 4 位。
 4. 应用调用 `KYLog` 的内容写入同一日志。
 5. warn 级别下评测成功时不打印日志。需要看评测各步骤耗时时打开 info 级别，见分段耗时一节。
-6. 评测失败时打印一行 warn 日志，含 `evaluation failed`，errId 与原因，随后在主线程回调。没有 block 也没有代理可以回调时，另有一行 `no listener for the final callback`，写明 tokenId 与 errId。
+6. 平台评测失败时打印一行 warn 日志，含 `evaluation failed`，errId 与原因，随后在主线程回调。录音太短等在本地判断的失败直接回调，没有这一行。没有 block 也没有代理可以回调时，另有一行 `no listener for the final callback`，写明 tokenId 与 errId。
 
 ### 打开日志
 
@@ -989,7 +989,7 @@ Linux 上的结果截至 2026-10-14，对应 `2.3.0`，沙箱用例截至 2026-1
 
 ### 评测失败后界面没有反馈
 
-评测失败时日志有一行 `evaluation failed`，写明 errId 与原因，随后在主线程回调。界面没有变化时检查这几项：
+平台评测失败时日志有一行 `evaluation failed`，写明 errId 与原因，随后在主线程回调。界面没有变化时检查这几项：
 
 1. 结果回调里只处理了评测结果。失败时收到的是错误 JSON，没有 `result`。设置 `onScoreFailBlock`，或者先判断 `errId`，写法见“评测失败的回调”一节。
 2. 日志中有 `no listener for the final callback` 一行。开始评测时没有传入 block，代理也没有设置或已经释放。`delegate` 是弱引用，代理对象要由应用持有。
