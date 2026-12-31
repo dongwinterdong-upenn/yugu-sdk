@@ -12,4 +12,4 @@ label: 兼容接口返回体，节选
 limitArrays: 2
 ```
 
-errId 的完整含义见[错误码](page:api-errors#声通平替层-errid)，平替层的接入步骤见[从声通迁移](page:migrate-shengtong)。
+errId 的完整含义见[错误码](page:api-errors#声通平替层-errid)，失败回调的写法见[安卓平替](page:sdk-android-stcompat#评测失败的回调)与 [iOS 平替](page:sdk-ios-stcompat#评测失败的回调)，平替层的接入步骤见[从声通迁移](page:migrate-shengtong)。

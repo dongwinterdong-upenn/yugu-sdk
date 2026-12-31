@@ -261,7 +261,7 @@ function errorsMd() {
   for (const [k, v] of Object.entries(spec.httpFallback)) lines.push(`| ${k} | \`${v}\` |`);
   lines.push('', `错误码缺失时可重试的 HTTP 状态：${spec.retryableHttp.join('，')}。`, '');
   lines.push('## 声通平替层 errId', '');
-  lines.push('安卓与 iOS 声通平替层在 `onScore` 回调的错误 JSON 里给出 `errId`。服务端错误码原样作为 errId，下表为平替层自有的 errId。', '');
+  lines.push('安卓与 iOS 声通平替层在错误 JSON 里给出 `errId`，`2.4.0` 起评测失败可以走单独的回调，`errId` 为第一个参数。服务端错误码原样作为 errId，下表为平替层自有的 errId。', '');
   lines.push('| errId | 含义 |', '|---|---|');
   for (const e of spec.compatErrIds) lines.push(`| ${e.errId} | ${e.message} |`);
   lines.push('');

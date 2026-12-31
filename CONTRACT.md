@@ -349,13 +349,15 @@ SDK 在上传前对 WAV 与 PCM 做预检，模式 OFF，WARN，REJECT，默认 
  "result": {"overall": 85}}
 ```
 
-请求带 `attachAudioUrl=1` 时，兼容接口的返回体顶层另有 `audioUrl`，为本次录音的下载地址，形如 `https://open.shengzhiai.com/rec/<yyyyMMdd>/<文件名>`，保留 7 天，平替层把该地址原样放进回调 JSON。错误时回调 `{"tokenId": "...", "errId": 20009, "error": "...", "eof": 1, "applicationId": "..."}`。可重试的失败在重试用尽后统一给 errId 20009，其余服务端错误把平台错误码作为 errId，平替层本地错误为 60001 到 60009 与 90005，90011，见 `ERRORS.md`。接入方式见 `SHENGTONG-MIGRATION.md`。
+请求带 `attachAudioUrl=1` 时，兼容接口的返回体顶层另有 `audioUrl`，为本次录音的下载地址，形如 `https://open.shengzhiai.com/rec/<yyyyMMdd>/<文件名>`，保留 7 天，平替层把该地址原样放进回调 JSON。错误时回调 `{"tokenId": "...", "errId": 20009, "error": "...", "eof": 1, "applicationId": "..."}`。可重试的失败在重试用尽后统一给 errId 20009，其余服务端错误把平台错误码作为 errId，平替层本地错误为 60001 到 60009 与 90003，90005，90011，见 `ERRORS.md`。接入方式见 `SHENGTONG-MIGRATION.md`。
 
 平台不评测的内核，例如 `open.eval`，`choice.rec` 与法语，日语，韩语内核，平替层不发请求，回调 `{"tokenId": "...", "errId": 60003, "error": "不支持的评测内核：open.eval", "eof": 1, "applicationId": "..."}`，同时记一行警告日志，未指定内核时写“未指定”。`2.2.0` 起可以打开安卓 `YuguCompat.setThrowOnUnsupportedCoreType(true)` 或 iOS `YuguCompat.throwOnUnsupportedCoreType`，开始评测时直接抛异常，安卓为 `IllegalArgumentException`，iOS 为 `NSInvalidArgumentException`，文案相同，不回调。iOS 的 C 接口 `skegn_start` 不能抛异常，返回 -1，最近错误为 60003。
 
 `2.2.0` 起两个平替层另带语音合成与报告查询，走 4.1 与 4.2 节，用初始化引擎时的 appKey 与 secretKey 签名，也可以单独指定密钥。安卓为 `com.shengzhiai.yugu.stcompat` 包里的 `TtsClient` 与 `ReportClient`，iOS 为 `YuguCompat.h` 里的 `YuguTtsClient` 与 `YuguReportClient`，Swift 名为 `TtsClient` 与 `ReportClient`。报告查询可以设 `waitForFinalMs`，`reportStatus` 为 `pending` 时每秒再查一次，直到不再是 `pending` 或时间用完。日志级别为 INFO 时分段耗时一行另有 `recordId`，可与报告查询返回的 `timing` 对照。
 
 `2.3.0` 起两个平替层可以打开连续评测：安卓 `YuguCompat.setMaxPendingEvaluations(n)`，iOS `YuguCompat.maxPendingEvaluations`，默认 0，与声通一样一次评一题。n 大于 0 时，上一题停止录音后即可开始下一题，最多 n 题同时在等结果，各题的结果按完成先后回调到各自开始时传入的监听器，用结果 JSON 里的 `tokenId` 对应题目。
+
+`2.4.0` 起两个平替层的评测失败可以走单独的回调，参数为 `errId`，`error` 与完整的错误 JSON。安卓开始评测时传入 `com.shengzhiai.yugu.stcompat.YuguRecorderListener`，失败回调 `onScoreFail`。iOS 设置 `YuguCompat.h` 里 `KYTestConfig` 的 `onScoreFailBlock`，或者由代理实现 `YuguTestEngineDelegate` 的 `kyTestEngineDidScoreFail:error:json:`。没有使用时，错误 JSON 与结果走同一个回调。
 
 ## 11 沙箱
 

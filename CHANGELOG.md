@@ -2,6 +2,21 @@
 
 格式参照 Keep a Changelog，版本号规则见 `COMPATIBILITY.md`。各端的详细变更见各端目录下的 CHANGELOG.md。
 
+## 版本 `2.4.0`，2026-12-31
+
+安卓 `com.stkouyu` 与 iOS `STKouyuEngine` 两个声通平替发 `2.4.0`，其余各端版本不变。
+
+### 新增
+- 评测失败可以走单独的回调。使用之后失败只到新的回调，原来的回调只收结果，每次评测仍然只有一次最终回调。安卓开始评测时传入 `YuguRecorderListener`，失败回调 `onScoreFail(errId, error, json)`。iOS 设置 `KYTestConfig` 的 `onScoreFailBlock`，或者由代理实现 `YuguTestEngineDelegate` 的 `kyTestEngineDidScoreFail:error:json:`。写法见两个平替说明的评测失败的回调一节。
+- 结果或失败返回时已经没有监听器，block 或代理可以回调，记录一行警告日志，写明 `tokenId` 与 errId。
+
+### 变更
+- 安卓平替：等待结果的线程被中断时回调 errId 90003，评测过程中发生意外错误时回调 errId 90005，打开麦克风时系统抛出其他异常按麦克风不可用回调。此前这三种情形分别为没有回调，应用退出，异常抛给调用方。
+- 两个平替的版本号与 User-Agent 为 `2.4.0`。
+
+### 兼容性
+- 两个平替与 `2.3.0` 源码兼容，二进制兼容，替换版本号即可升级。没有使用新回调的应用行为不变，失败照旧以错误 JSON 回调原来的方法，按 `errId` 判断。
+
 ## 平台更新，2026-12-31
 
 各端 SDK 版本不变，不用升级。
