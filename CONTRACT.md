@@ -349,7 +349,7 @@ SDK 在上传前对 WAV 与 PCM 做预检，模式 OFF，WARN，REJECT，默认 
  "result": {"overall": 85}}
 ```
 
-请求带 `attachAudioUrl=1` 时，兼容接口的返回体顶层另有 `audioUrl`，为本次录音的下载地址，形如 `https://open.shengzhiai.com/rec/<yyyyMMdd>/<文件名>`，保留 7 天，平替层把该地址原样放进回调 JSON。错误时回调 `{"tokenId": "...", "errId": 20009, "error": "...", "eof": 1, "applicationId": "..."}`。可重试的失败在重试用尽后统一给 errId 20009，其余服务端错误把平台错误码作为 errId，平替层本地错误为 60001 到 60009 与 90003，90005，90011，见 `ERRORS.md`。接入方式见 `SHENGTONG-MIGRATION.md`。
+请求带 `attachAudioUrl=1` 时，兼容接口的返回体顶层另有 `audioUrl`，为本次录音的下载地址，形如 `https://open.shengzhiai.com/rec/<yyyyMMdd>/<文件名>`，保留 7 天，平替层把该地址原样放进回调 JSON。错误时回调 `{"tokenId": "...", "errId": 20009, "error": "...", "eof": 1, "applicationId": "..."}`。可重试的失败在重试用尽后统一给 errId 20009，其余服务端错误把平台错误码作为 errId，平替层本地错误为 60001 到 60009，90005 与 90011，安卓另有 90003，iOS 另有 90010，见 `ERRORS.md`。接入方式见 `SHENGTONG-MIGRATION.md`。
 
 平台不评测的内核，例如 `open.eval`，`choice.rec` 与法语，日语，韩语内核，平替层不发请求，回调 `{"tokenId": "...", "errId": 60003, "error": "不支持的评测内核：open.eval", "eof": 1, "applicationId": "..."}`，同时记一行警告日志，未指定内核时写“未指定”。`2.2.0` 起可以打开安卓 `YuguCompat.setThrowOnUnsupportedCoreType(true)` 或 iOS `YuguCompat.throwOnUnsupportedCoreType`，开始评测时直接抛异常，安卓为 `IllegalArgumentException`，iOS 为 `NSInvalidArgumentException`，文案相同，不回调。iOS 的 C 接口 `skegn_start` 不能抛异常，返回 -1，最近错误为 60003。
 
