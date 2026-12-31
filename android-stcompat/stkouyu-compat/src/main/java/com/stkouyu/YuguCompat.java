@@ -67,7 +67,8 @@ public final class YuguCompat {
     /**
      * Timeouts in ms: connect (default 10000 or EngineSetting.setConnectTimeout), read per attempt
      * (default 120000 or EngineSetting.setServerTimeout) and total per evaluation including retries
-     * (default 300000). Values of 0 or less restore the default.
+     * (default 300000), at which a request still running is ended (SDK 2.4.0). Values of 0 or less
+     * restore the default.
      */
     public static void setTimeouts(int connectTimeoutMs, int readTimeoutMs, long totalTimeoutMs) {
         CompatConfig.setTimeouts(connectTimeoutMs, readTimeoutMs, totalTimeoutMs);

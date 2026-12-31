@@ -87,6 +87,11 @@ public final class TestWsServer implements AutoCloseable {
         return p;
     }
 
+    /** Connections from now on take only a few KB of what they do not read, like a network that stalls. */
+    public void smallBuffers() throws IOException {
+        server.setReceiveBufferSize(4096);
+    }
+
     /** Connections accepted and not yet taken. */
     public int pending() {
         return peers.size();

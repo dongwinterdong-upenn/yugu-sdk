@@ -248,6 +248,27 @@ log E recording failed (errId 60004): microphone read failed with code -3
 onRecordStart()
 onRecordEnd({"tokenId":"<tokenId>","errId":60004,"error":"microphone read failed with code -3","eof":1,"applicationId":"test-app-key"})
 log E recording failed (errId 60004): microphone read failed with code -3
+== MICROPHONE_GONE_AFTER_A_PAUSE with OnRecorderListener
+onStart()
+onPause()
+onScore({"tokenId":"<tokenId>","errId":60004,"error":"microphone could not be restarted","eof":1,"applicationId":"test-app-key"})
+log W microphone could not be restarted: fake microphone busy
+log E recording failed (errId 60004): microphone could not be restarted
+== MICROPHONE_GONE_AFTER_A_PAUSE with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":60004,"error":"microphone could not be restarted","eof":1,"applicationId":"test-app-key"})
+log W microphone could not be restarted: fake microphone busy
+log E recording failed (errId 60004): microphone could not be restarted
+== RECORD_FILE_BREAKS_WHILE_RECORDING with OnRecorderListener
+onStart()
+onScore({"tokenId":"<tokenId>","errId":60001,"error":"cannot write record file: Stream Closed","eof":1,"applicationId":"test-app-key"})
+log E recording failed (errId 60001): cannot write record file: Stream Closed
+log W cannot finish record file: Stream Closed
+== RECORD_FILE_BREAKS_WHILE_RECORDING with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":60001,"error":"cannot write record file: Stream Closed","eof":1,"applicationId":"test-app-key"})
+log E recording failed (errId 60001): cannot write record file: Stream Closed
+log W cannot finish record file: Stream Closed
 == NOT_INITIALISED with OnRecorderListener
 onScore({"tokenId":"<tokenId>","errId":60007,"error":"引擎未初始化","eof":1,"applicationId":""})
 log W startRecord rejected (errId 60007): 引擎未初始化
@@ -299,6 +320,12 @@ log W start failed (errId 60004): microphone unavailable or permission denied: f
 onRecordEnd({"tokenId":"<tokenId>","errId":60004,"error":"microphone unavailable or permission denied: fake microphone denied","eof":1,"applicationId":"test-app-key"})
 log W microphone unavailable: fake microphone denied
 log W start failed (errId 60004): microphone unavailable or permission denied: fake microphone denied
+== RECORD_FILE_NOT_CREATED with OnRecorderListener
+onStartRecordFail(cannot create record file: cannot create <cache>/plain-file/records)
+log W start failed (errId 60001): cannot create record file: cannot create <cache>/plain-file/records
+== RECORD_FILE_NOT_CREATED with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60001,"error":"cannot create record file: cannot create <cache>/plain-file/records","eof":1,"applicationId":"test-app-key"})
+log W start failed (errId 60001): cannot create record file: cannot create <cache>/plain-file/records
 == SkEgn RESULT
 skegn_callback(1, {"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"u9","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_… <11320 characters, SHA-256 6ca73bffebfb83196ad4727d8df17ba954e19dbdbd926ae6c6c30ba977f53800>
 == SkEgn REALTIME_50200_THREE_TIMES

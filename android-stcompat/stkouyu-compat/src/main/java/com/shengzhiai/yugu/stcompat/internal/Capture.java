@@ -44,18 +44,24 @@ public final class Capture {
         startThread();
     }
 
-    /** Starts the device only; audio is buffered by the device until {@link #startThread()}. */
+    /**
+     * Starts the device only; audio is buffered by the device until {@link #startThread()}. A device
+     * that does not start is released, whatever it threw.
+     */
     public void startDevice() throws AudioInput.AudioInputException {
+        boolean started = false;
         try {
             input.start();
-        } catch (AudioInput.AudioInputException e) {
-            input.release();
-            synchronized (lock) {
-                running = false;
-                finished = true;
-                lock.notifyAll();
+            started = true;
+        } finally {
+            if (!started) {
+                input.release();
+                synchronized (lock) {
+                    running = false;
+                    finished = true;
+                    lock.notifyAll();
+                }
             }
-            throw e;
         }
     }
 
@@ -89,6 +95,10 @@ public final class Capture {
             input.start();
         } catch (AudioInput.AudioInputException e) {
             YLog.w("microphone could not be restarted: " + e.getMessage());
+            return false;
+        } catch (RuntimeException e) {
+            // the audio system of some devices throws other exceptions; the app gets the same callback
+            YLog.w("microphone could not be restarted", e);
             return false;
         }
         synchronized (lock) {

@@ -803,6 +803,31 @@ public class RealtimeRoundTest {
         assertTrue("bounded by the deadline: " + ms, ms < 3000);
     }
 
+    /** The reader of a new connection after end times out at the deadline at the latest, however long its timeout is. */
+    @Test
+    public void readTimeoutsAfterEndStopAtTheDeadline() {
+        Platform platform = new Platform();
+        platform.endAnswers = new String[] {"fail"};
+        ws.script(platform);
+        RealtimeRound r = round();
+        r.start();
+        r.audio(new byte[640], 0, 640);
+        assertEquals(RealtimeRound.Outcome.RESULT, r.finish().kind);
+        assertEquals(2, ws.count());
+        assertEquals("while recording", 60000, ws.get(0).readTimeoutMs);
+        int after = ws.get(1).readTimeoutMs;
+        assertTrue("30 s are left at most: " + after, after <= 30000 && after > 20000);
+
+        platform.ends.set(0);
+        RealtimeRound.Config longer = config();
+        longer.totalTimeoutMs = 300000;
+        r = round(longer, new CancelToken());
+        r.start();
+        r.audio(new byte[640], 0, 640);
+        assertEquals(RealtimeRound.Outcome.RESULT, r.finish().kind);
+        assertEquals("far from the deadline", 60000, ws.get(3).readTimeoutMs);
+    }
+
     @Test
     public void sendFailureOfEndIsAFailureAfterEnd() {
         Platform platform = new Platform();

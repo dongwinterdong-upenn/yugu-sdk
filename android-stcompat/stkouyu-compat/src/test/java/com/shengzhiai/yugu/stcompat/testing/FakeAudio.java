@@ -16,6 +16,8 @@ public final class FakeAudio implements AudioInput.Factory {
     private final byte[] pcm;
     private volatile boolean failOpen;
     private volatile boolean failStart;
+    private volatile int failedStart;
+    private volatile RuntimeException startError;
     private volatile boolean silenceAfter = true;
     private volatile long pacingMsPerChunk;
     private volatile int readError;
@@ -31,6 +33,13 @@ public final class FakeAudio implements AudioInput.Factory {
 
     public FakeAudio failStart() {
         failStart = true;
+        return this;
+    }
+
+    /** Start number {@code n} fails, 2 being the first restart: as a busy microphone, or with {@code e} if not null. */
+    public FakeAudio failStart(int n, RuntimeException e) {
+        failedStart = n;
+        startError = e;
         return this;
     }
 
@@ -69,7 +78,10 @@ public final class FakeAudio implements AudioInput.Factory {
 
         @Override
         public void start() throws AudioInputException {
-            if (failStart) {
+            if (failStart || started.get() + 1 == failedStart) {
+                if (startError != null) {
+                    throw startError;
+                }
                 throw new AudioInputException("fake microphone busy", null);
             }
             started.incrementAndGet();

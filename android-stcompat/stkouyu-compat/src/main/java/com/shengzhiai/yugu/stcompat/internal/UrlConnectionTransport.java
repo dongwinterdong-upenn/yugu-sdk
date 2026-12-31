@@ -42,17 +42,35 @@ public final class UrlConnectionTransport implements HttpTransport {
         return vm.contains("dalvik") || vendor.contains("android");
     }
 
+    /** Ends the request of {@code c} from another thread. */
+    private static final class Abort implements Closeable {
+        private final HttpURLConnection c;
+        private volatile boolean aborted;
+
+        Abort(HttpURLConnection c) {
+            this.c = c;
+        }
+
+        @Override
+        public void close() {
+            aborted = true;
+            c.disconnect();
+        }
+
+        /** disconnect has no effect before the connection exists, so the request asks here once it does. */
+        void check() throws IOException {
+            if (aborted) {
+                throw new IOException("aborted");
+            }
+        }
+    }
+
     @Override
     public Response execute(Request request, CancelToken token) throws IOException {
         Metrics m = new Metrics();
         m.startNanos = System.nanoTime();
-        final HttpURLConnection c = (HttpURLConnection) new URL(request.url).openConnection();
-        Closeable abort = new Closeable() {
-            @Override
-            public void close() {
-                c.disconnect();
-            }
-        };
+        HttpURLConnection c = (HttpURLConnection) new URL(request.url).openConnection();
+        Abort abort = new Abort(c);
         if (token != null && !token.attach(abort)) {
             throw new IOException("cancelled");
         }
@@ -80,6 +98,7 @@ public final class UrlConnectionTransport implements HttpTransport {
                 }
                 OutputStream out = c.getOutputStream();
                 try {
+                    abort.check();
                     request.body.writeTo(out);
                 } finally {
                     out.close();
@@ -95,6 +114,7 @@ public final class UrlConnectionTransport implements HttpTransport {
                 }
                 OutputStream out = c.getOutputStream();
                 try {
+                    abort.check();
                     out.write(request.bytes);
                 } finally {
                     out.close();
@@ -102,6 +122,7 @@ public final class UrlConnectionTransport implements HttpTransport {
                 m.uploadBytes = request.bytes.length;
                 m.uploadDoneNanos = System.nanoTime();
             }
+            abort.check();
             int status;
             try {
                 status = c.getResponseCode();

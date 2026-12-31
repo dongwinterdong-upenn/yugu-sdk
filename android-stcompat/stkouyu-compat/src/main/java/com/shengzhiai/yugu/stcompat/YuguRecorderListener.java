@@ -31,10 +31,11 @@ public abstract class YuguRecorderListener extends OnRecorderListener {
      *
      * @param errId error number, see the errId table of the README: 20009 network or service
      *              temporarily unavailable, 60005 recording shorter than 1 second, 40902 quota used up
-     * @param error description for logs and support, may contain technical details; choose the text
-     *              shown to the user by {@code errId}
+     * @param error description for logs and support, with technical details or what the platform says
+     *              about the account; choose the text shown to the user by {@code errId}
      * @param json  the error JSON {@code {"tokenId","errId","error","eof":1,"applicationId"}}, the
-     *              same text a plain {@code OnRecorderListener} gets through {@code onScore}
+     *              same text a plain {@code OnRecorderListener} gets through {@code onScore}.
+     *              {@code applicationId} is the full appKey: log {@code errId} and {@code error} instead
      */
     public abstract void onScoreFail(int errId, String error, String json);
 }

@@ -4,7 +4,7 @@
 
 ## 版本 `2.4.0` 2026-12-31
 
-评测失败可以走单独的回调，没有取消的评测最后一定有一次回调。
+评测失败可以走单独的回调。没有取消，也没有清除监听器的评测，最后一定有一次回调。
 
 ### 新增
 
@@ -15,7 +15,9 @@
 
 - 等待结果的线程被中断时回调 errId 90003，此前没有回调，引擎一直处于忙碌状态。
 - 评测过程中发生意外错误时回调 errId 90005，`error` 给出原因，同时记录一条 ERROR 日志，此前异常在 SDK 的线程上抛出，应用会因此退出。上述两项同样适用于 `SkEgn`，经 `skegn_callback` 回调。
-- 打开麦克风时系统抛出其他异常，同样按麦克风不可用回调 `onStartRecordFail`，使用 `OnRecordListener` 时为 errId 60004，此前异常抛给 `startRecord` 的调用方。
+- 上传途中网络断流而连接没有断开时，到总时限即断开这次请求，回调 errId 20009，总时限默认 300 秒，可以用 `YuguCompat.setTimeouts` 调整。此前要等到系统断开连接，可能长达十几分钟，期间没有回调，引擎一直处于忙碌状态。文件评测，停止录音后整段上传与实时评测断线后的重传都是如此。
+- 打开麦克风时系统抛出其他异常，同样按麦克风不可用回调 `onStartRecordFail`，使用 `OnRecordListener` 时为 errId 60004，已经打开的麦克风随即释放。此前异常抛给 `startRecord` 的调用方，麦克风没有释放。
+- 暂停之后 `restartRecord` 重新打开麦克风时，系统抛出其他异常同样回调 errId 60004，此前异常抛给 `restartRecord` 的调用方，没有回调，状态停在 `RECORDING`。
 - `getSDKVersion()` 返回 `yugu-stkouyu-compat/2.4.0 (api 1.0.62)`，请求头 `User-Agent` 为 `yugu-stkouyu-compat/2.4.0`。
 
 ### 与声通 SDK 的差异
@@ -24,7 +26,7 @@
 
 ### 破坏性变更
 
-- 无。传入 `OnRecorderListener` 或 `OnRecordListener` 时，失败照旧以错误 JSON 回调 `onScore` 或 `onRecordEnd(json)`，回调的次数，先后与内容和 `2.3.0` 相同。
+- 无。传入 `OnRecorderListener` 或 `OnRecordListener` 时，失败照旧以错误 JSON 回调 `onScore` 或 `onRecordEnd(json)`，除变更一节列出的情形外，回调的次数，先后与内容和 `2.3.0` 相同。
 
 ## 版本 `2.3.0` 2026-10-14
 

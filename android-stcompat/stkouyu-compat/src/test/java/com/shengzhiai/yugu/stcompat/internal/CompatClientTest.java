@@ -152,6 +152,97 @@ public class CompatClientTest {
         assertEquals(1, t.count());
     }
 
+    /** Blocks like a socket write that the network does not take, until its connection is closed. */
+    private static final class StuckTransport implements HttpTransport {
+        private final RuntimeException onClose;
+        int calls;
+
+        StuckTransport(RuntimeException onClose) {
+            this.onClose = onClose;
+        }
+
+        @Override
+        public Response execute(Request request, CancelToken token) throws IOException {
+            calls++;
+            final java.util.concurrent.CountDownLatch closed = new java.util.concurrent.CountDownLatch(1);
+            token.attach(new java.io.Closeable() {
+                @Override
+                public void close() {
+                    closed.countDown();
+                }
+            });
+            try {
+                assertTrue("never closed", closed.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            if (onClose != null) {
+                throw onClose;
+            }
+            throw new java.net.SocketException("Socket closed");
+        }
+    }
+
+    /** SDK 2.4.0: the total timeout ends a request that is stuck, whatever the closed connection throws. */
+    @Test
+    public void aRequestStillRunningAtTheTotalTimeoutIsEnded() {
+        for (RuntimeException onClose : new RuntimeException[] {null, new NullPointerException("http")}) {
+            StuckTransport t = new StuckTransport(onClose);
+            CompatClient c = new CompatClient(t, new Random(7), CompatClient.REAL_SLEEPER);
+            CompatClient.Request r = request();
+            r.totalTimeoutMs = 300;
+            CancelToken token = new CancelToken();
+            long from = System.nanoTime();
+            try {
+                c.execute(r, token);
+                fail();
+            } catch (CompatError e) {
+                long ms = (System.nanoTime() - from) / 1000000L;
+                assertTrue("after " + ms + " ms", ms >= 290 && ms < 5000);
+                assertEquals(ErrorTable.TIMEOUT, e.code);
+                assertEquals("timeout: the request did not end within the total timeout of 300 ms", e.getMessage());
+                assertEquals(1, e.getAttempts());
+                assertEquals(20009, ErrorMapper.errId(e));
+            }
+            assertEquals("no attempt after the total timeout", 1, t.calls);
+            assertFalse("the evaluation itself is not cancelled", token.isCancelled());
+        }
+    }
+
+    /** Before the total timeout nothing touches a request, and its own exceptions stay what they are. */
+    @Test
+    public void theTotalTimeoutLeavesOtherFailuresAlone() throws Exception {
+        FakeTransport slow = new FakeTransport().delay(400);
+        CompatClient.Request r = request();
+        r.totalTimeoutMs = 5000;
+        assertEquals(1, client(slow).execute(r, new CancelToken()).attempts);
+
+        HttpTransport broken = (request, token) -> {
+            throw new IllegalStateException("broken");
+        };
+        try {
+            new CompatClient(broken, new Random(7), CompatClient.REAL_SLEEPER).execute(request(), new CancelToken());
+            fail();
+        } catch (IllegalStateException e) {
+            assertEquals("broken", e.getMessage());
+        }
+
+        // cancelled while stuck: a cancelled call, not a timeout
+        final CancelToken token = new CancelToken();
+        Thread canceller = new Thread(() -> {
+            assertTrue(CompatClient.REAL_SLEEPER.sleep(new CancelToken(), 100));
+            token.cancel();
+        });
+        canceller.start();
+        try {
+            new CompatClient(new StuckTransport(null), new Random(7), CompatClient.REAL_SLEEPER).execute(request(), token);
+            fail();
+        } catch (CompatError e) {
+            assertTrue(e.isCancelled());
+        }
+        canceller.join();
+    }
+
     @Test
     public void cancelledDuringBackoff() {
         FakeTransport t = new FakeTransport();

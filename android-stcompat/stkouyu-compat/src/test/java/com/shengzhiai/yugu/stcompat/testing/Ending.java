@@ -1,6 +1,7 @@
 package com.shengzhiai.yugu.stcompat.testing;
 
 import com.shengzhiai.yugu.stcompat.internal.CompatConfig;
+import com.shengzhiai.yugu.stcompat.internal.CompatEngine;
 import com.stkouyu.CoreType;
 import com.stkouyu.SkEgnManager;
 import com.stkouyu.YuguCompat;
@@ -8,8 +9,11 @@ import com.stkouyu.listener.OnRecordListener;
 import com.stkouyu.listener.OnRecorderListener;
 import com.stkouyu.setting.RecordSetting;
 
+import java.io.Closeable;
 import java.io.EOFException;
 import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
@@ -211,6 +215,27 @@ public enum Ending {
             s.start(item);
         }
     },
+    MICROPHONE_GONE_AFTER_A_PAUSE(60004) {
+        @Override
+        void run(Stage s) {
+            CompatConfig.setAudioInputFactory(new FakeAudio(Stage.PCM).failStart(2, null));
+            RecordSetting item = s.item();
+            item.setIsStream(false);
+            s.start(item);
+            Main.settle(40);
+            s.manager.pauseRecord();
+            s.manager.restartRecord();
+        }
+    },
+    RECORD_FILE_BREAKS_WHILE_RECORDING(60001) {
+        @Override
+        void run(Stage s) {
+            s.start(s.item());
+            s.feed(Arrays.copyOf(Stage.PCM, 32000));
+            s.breakRecordFile();
+            s.manager.feed(Arrays.copyOf(Stage.PCM, 3200));
+        }
+    },
     NOT_INITIALISED(60007) {
         @Override
         void run(Stage s) {
@@ -266,6 +291,14 @@ public enum Ending {
             CompatConfig.setAudioInputFactory(new FakeAudio(null).failOpen());
             RecordSetting item = s.item();
             item.setIsStream(false);
+            s.start(item);
+        }
+    },
+    RECORD_FILE_NOT_CREATED(Stage.REFUSED) {
+        @Override
+        void run(Stage s) {
+            RecordSetting item = s.item();
+            item.setRecordFilePath(new File(s.plainFile(), "records").getPath());
             s.start(item);
         }
     };
@@ -333,7 +366,7 @@ public enum Ending {
             }
         }
 
-        void file(RecordSetting s) {
+        public void file(RecordSetting s) {
             if (recorder != null) {
                 manager.existsAudioTrans(s, recorder);
             } else {
@@ -363,6 +396,41 @@ public enum Ending {
             start(s);
             feed(PCM);
             stop();
+        }
+
+        /** A file where a directory is asked for. */
+        File plainFile() {
+            try {
+                File f = new File(dir, "plain-file");
+                f.delete();
+                if (!f.createNewFile()) {
+                    throw new IllegalStateException("cannot create " + f);
+                }
+                return f;
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        /** Closes the record file under the running recording, as when its storage goes away. */
+        void breakRecordFile() {
+            try {
+                Object session = field(CompatEngine.get(null), "current");
+                ((Closeable) field(field(session, "writer"), "raf")).close();
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        /** A private field of the engine, for what no app can do to it. */
+        public static Object field(Object of, String name) {
+            try {
+                Field f = of.getClass().getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(of);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
         }
 
         void uploadFails(int status, int code, String message, int times) {

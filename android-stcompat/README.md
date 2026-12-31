@@ -113,7 +113,10 @@ void startItem(String refText) {
     rs.setDuration(15000);
     manager.startRecord(rs, new YuguRecorderListener() {
         @Override public void onStart() { }
-        @Override public void onStartRecordFail(String reason) { /* 没有录音权限，上一题还没有返回结果等 */ }
+        @Override public void onStartRecordFail(String reason) {
+            Log.w("reading", "没有开始录音 " + reason);
+            showMessage("录音没有开始，请检查录音权限后再试");
+        }
         @Override public void onPause() { }
         @Override public void onTick(long millisUntilFinished, double percentUntilFinished) { }
         @Override public void onRecording(int vadStatus, int soundIntensity) { }
@@ -122,8 +125,8 @@ void startItem(String refText) {
             showResult(json); // 评测结果，见“结果 JSON”一节
         }
         @Override public void onScoreFail(int errId, String error, String json) {
-            Log.w("reading", "评测失败 " + json);
-            showMessage(messageOf(errId, error)); // 见“评测失败的回调”一节
+            Log.w("reading", "评测失败 " + errId + " " + error);
+            showMessage(messageOf(errId)); // 见“评测失败的回调”一节
         }
     });
 }
@@ -153,30 +156,32 @@ void closeEngine() {
 | 参数 | 说明 |
 |---|---|
 | `errId` | 错误编号，全部取值见“errId 表”一节 |
-| `error` | 错误说明，可能含技术细节，用于日志与排查 |
-| `json` | 完整的错误 JSON，格式见“错误 JSON”一节 |
+| `error` | 错误说明，含技术细节，也可能是套餐到期一类的平台说明，用于日志与排查，不直接显示给用户 |
+| `json` | 完整的错误 JSON，格式见“错误 JSON”一节。其中 `applicationId` 是完整的 appKey，写日志时只记 `errId` 与 `error` |
 
 给用户看的提示语按 `errId` 选择：
 
 ```java
-static String messageOf(int errId, String error) {
+static String messageOf(int errId) {
     switch (errId) {
         case 20009:
             return "网络或服务暂时不可用，请稍后再试";
         case 60002:
         case 60005:
             return "录音太短，请重新录音";
-        case 40902: // 额度用完或套餐到期，平台给出的说明可以直接显示
-            return error;
+        case 60004:
+            return "无法使用麦克风，请检查录音权限后再试";
+        case 40902: // 额度用完或套餐到期，error 写明原因，只写进日志
+            return "暂时无法评测，请联系老师";
         default:
             return "评测失败，请再试一次，错误码 " + errId;
     }
 }
 ```
 
-- 次数：每次评测最后只有一次回调，成功为 `eof` 等于 1 的 `onScore`，失败为 `onScoreFail`，录音没有开始为 `onStartRecordFail`。主动取消的评测没有回调。
-- 时间：录音太短，引擎未初始化等情况在本地就能判断，马上回调。网络或服务暂时不可用时先自动重试 2 次，仍然失败才回调，一般在停止录音后十几秒，长段落更久。一直收不到应答时要等到读取超时，默认 120 秒，可以用 `setServerTimeout` 调短，见“重试与幂等”一节。
-- 线程：在主线程回调。回调时引擎已经空闲，可以在 `onScoreFail` 中直接开始下一次评测。
+- 次数：每次评测最后只有一次回调。成功为 `eof` 等于 1 的 `onScore`，失败为 `onScoreFail`。`startRecord` 遇到引擎正忙，麦克风不可用或录音文件无法创建时为 `onStartRecordFail`，引擎未初始化，内核不受支持或 refText 为空时为 `onScoreFail`，见“回调与线程”一节的表。主动取消的评测没有回调。
+- 时间：录音太短，引擎未初始化等情况在本地就能判断，马上回调。网络或服务暂时不可用时先自动重试 2 次，仍然失败才回调。一直收不到应答时，每次请求最多等 120 秒，可以用 `setServerTimeout` 调短，一次提交含重试最多 300 秒，上传途中网络断流时也是如此，见“重试与幂等”一节。
+- 线程：在主线程回调。回调时引擎已经空闲，可以在 `onScoreFail` 中直接开始下一次评测。打开连续评测后，下一题正在录音时除外。
 - 继续使用 `OnRecorderListener` 时，失败照旧以错误 JSON 回调 `onScore`，错误 JSON 有 `errId`，结果 JSON 没有。
 - 使用 `OnRecordListener` 时，失败照旧以错误 JSON 回调 `onRecordEnd(json)`，按 `errId` 判断：
 
@@ -190,7 +195,8 @@ static String messageOf(int errId, String error) {
     }
     int errId = o.optInt("errId");
     if (errId != 0) {
-        showMessage(messageOf(errId, o.optString("error")));
+        Log.w("reading", "评测失败 " + errId + " " + o.optString("error"));
+        showMessage(messageOf(errId));
     } else {
         showResult(json);
     }
@@ -301,7 +307,7 @@ RecordSetting 的字段按下表转成平台表单字段。值为空的字段不
 1. `onStart`：录音开始
 2. `onRecording(vad_status, sound_intensity)`：开启 VAD 或 `needSoundIntensity` 时约每 100 毫秒一次，VAD 状态变化时立即回调。状态 0 为未开始说话，1 为说话中，2 为说话结束，音强取 0 到 100
 3. `onTick(millisUntilFinished, percentUntilFinished)`：设置 `duration` 后每隔 `durationInterval` 毫秒一次，默认 100 毫秒。第二个参数为剩余时长占总时长的百分比，从 100 降到 0
-4. `onRecordEnd`：录音结束，开始评测
+4. `onRecordEnd`：录音结束，开始评测。录音中途出错时没有这个回调，直接回调失败，界面要在失败回调里结束录音状态
 5. `onScore(json)`：结果 JSON 或错误 JSON，`eof` 为 1，每次评测只回调一次。传入 `YuguRecorderListener` 时，评测失败改为回调 `onScoreFail`，不再回调 `onScore`，见“评测失败的回调”一节。`realtime_feedback` 设为 1 时另有 `eof` 为 0 的中间结果，都在这一次之前，见“朗读进度”一节
 
 `OnRecordListener` 有 `onRecordStart`，`onRecording` 与 `onRecordEnd(json)` 三个回调，结果 JSON 与错误 JSON 都经 `onRecordEnd(json)` 返回，没有中间结果的回调。`setOnRecordBufferListener` 设置的监听器在主线程收到每段录音 PCM 的副本。
@@ -310,13 +316,15 @@ RecordSetting 的字段按下表转成平台表单字段。值为空的字段不
 
 | 情形 | `OnRecorderListener` | `OnRecordListener` |
 |---|---|---|
-| 引擎正忙 | `onStartRecordFail("engine is busy")` | `onRecordEnd(json)`，errId 60008 |
+| `startRecord` 时引擎正忙 | `onStartRecordFail("engine is busy")` | `onRecordEnd(json)`，errId 60008 |
+| `existsAudioTrans` 时引擎正忙 | `onScore`，errId 60008 | `onRecordEnd(json)`，errId 60008 |
 | 麦克风不可用或没有录音权限 | `onStartRecordFail`，参数为原因 | `onRecordEnd(json)`，errId 60004 |
+| 录音文件无法创建 | `onStartRecordFail`，参数为原因 | `onRecordEnd(json)`，errId 60001 |
 | 引擎未初始化 | `onScore`，errId 60007 | `onRecordEnd(json)`，errId 60007 |
 | 不支持的评测内核 | `onScore`，errId 60003。开关打开时抛出异常，见“不支持的内核”一节 | `onRecordEnd(json)`，errId 60003。开关打开时抛出异常 |
 | refText 为空 | `onScore`，errId 60006 | `onRecordEnd(json)`，errId 60006 |
 
-传入 `YuguRecorderListener` 时，表中经 `onScore` 回调的三种情形改为 `onScoreFail`，`onStartRecordFail` 不变。
+传入 `YuguRecorderListener` 时，表中经 `onScore` 回调的情形改为 `onScoreFail`，`onStartRecordFail` 不变。
 
 `getEngineStatus()` 返回的状态：
 
@@ -572,7 +580,7 @@ void startItem(final int index) {
 | errId | 含义 | 处理建议 |
 |---|---|---|
 | 20009 | 网络或服务端临时故障，重试已用尽 | 提示稍后再试，或开启 `autoRetry` |
-| 60001 | 音频文件不存在或不可读 | 检查 `audioPath` 与录音目录 |
+| 60001 | 音频文件不存在或不可读，录音文件无法创建或写入 | 检查 `audioPath`，录音目录与剩余存储空间 |
 | 60002 | 音频为空 | 重新录音 |
 | 60003 | 不支持的评测内核，`error` 写明内核，例如 `不支持的评测内核：open.eval` | 换用支持的内核，见“不支持的内核”一节 |
 | 60004 | 麦克风不可用或没有录音权限 | 申请录音权限，或关闭占用麦克风的应用 |
@@ -593,7 +601,7 @@ void startItem(final int index) {
 - 每次评测生成一个 `tokenId`，这次评测的全部请求都用这个 `tokenId` 作为 `Idempotency-Key`。网络重试与 `autoRetry` 重新提交复用同一个值，平台对同一个值只计费一次。
 - 连接失败，读取超时，HTTP 408，425，429，500，502，503，504 以及码表标为可重试的业务码自动重试 2 次，间隔约 200 毫秒与 400 毫秒，各有 30 % 的随机浮动。响应带 `Retry-After` 时按其等待，最长 30 秒。每次重试都写一条 WARN 日志。
 - 参数错误，鉴权失败等不可重试的错误不重试，直接回调。可重试的错误在重试用尽之后才回调失败，见“评测失败的回调”一节。
-- 一次提交含重试的总时长上限为 300 秒，`autoRetry` 的每次重新提交另计。
+- 一次提交含重试的总时长上限为 300 秒，可以用 `YuguCompat.setTimeouts` 调整。到时还没有结束的请求立即断开，按超时处理，不再重试，上传途中网络断流时同样在这时回调失败。录音途中实时通道断开，改为整段上传时重新计时，`autoRetry` 的每次重新提交另计。
 - `RecordSetting.setAutoRetry(true)` 时，错误 JSON 的 errId 若在 `errIds` 中，默认值为 `["20009"]`，同一段音频用同一个 `tokenId` 重新提交，最多再提交 2 次。
 - 连接超时取 `EngineSetting.setConnectTimeout`，默认 10 秒。读取超时依次取 `RecordSetting.setServerTimeout` 与 `EngineSetting.setServerTimeout`，默认 120 秒。实时评测通道使用同样的连接超时与读取超时。
 - 边录边传时，实时评测通道同样以 `tokenId` 为幂等键。结束帧发出之前断开时退回整段上传，之后断开时在通道上重连，规则见“朗读进度”一节。
@@ -807,7 +815,7 @@ api-compat-test/run.sh
 ../ci/android-stcompat.sh
 ```
 
-单元测试与 Robolectric 测试覆盖参数映射，结果与错误 JSON，errId 映射，WAV 读写，VAD，状态机，autoRetry，生命周期，回调线程与 `SkEgn` 接口，以及朗读进度的中间结果，实时评测通道的退回与重连，WebSocket 客户端的握手，掩码，分片，心跳，关闭与帧大小上限。`2.1.1` 增加的测试覆盖边录边传的默认与关闭，permessage-deflate 的协商，压缩消息的解压与解压后的大小上限，gzip 结果的解压，`timing=1` 的发送条件与从结果中删除，分段耗时日志的内容与日志中没有密钥。压缩测试使用测试内的 WebSocket 服务端，分别在保留与不保留压缩上下文时压缩消息。`2.2.0` 增加的测试覆盖不支持内核的错误文字，各个入口的 WARN 日志，`skegn_start` 立即回调与之后 `skegn_feed` 和 `skegn_stop` 的返回值，抛异常开关在各个入口的行为，`TtsClient` 与 `ReportClient` 的请求，签名，重试，错误码，线程与日志，在平台模拟服务上的语音合成，报告查询与等待终稿，以及分段耗时日志中的 `recordId`。`2.3.0` 增加的测试覆盖连续评测：关闭时与 `2.2.0` 相同的拒绝，三题连着录音，结果按完成的先后发给各自的监听器，中间结果不串题，上限，取消，释放与去掉监听器，等待结果的一题退回整段上传，固定的 `recordName` 不覆盖等待结果的录音，文件评测与 `STRecorder` 录好的文件，状态，等待个数，音频焦点与日志，以及报告查询遇到 `partial` 时继续等待。这些测试使用测试内的实时评测通道与 HTTP 传输，由测试决定每个结果何时返回，另有两项在平台模拟服务上用真实的 WebSocket 与 HTTP 连接同时评测多题。`2.4.0` 增加的测试覆盖评测失败的回调：传入 `OnRecorderListener` 与 `OnRecordListener` 时，各种结束方式的回调与日志同 `2.3.0` 逐字相同，传入 `YuguRecorderListener` 时失败只回调一次 `onScoreFail`，覆盖实时评测通道三次失败，整段上传失败，录音过短，引擎未初始化，不支持的内核，连续评测时各题各自回调，回调线程与时刻，以及评测过程中发生意外错误或线程被中断时同样有回调。集成测试启动仓库中 `tools/mock-server` 的平台模拟服务，需要 Node 20 与 `tools/mock-server/node_modules`。`api-compat-test` 中的代码按声通接口编写，分别对声通 jar 与平替 AAR 用 javac 编译，两次都要通过。声通 jar 不随仓库分发，路径由环境变量 `ST_ORIGINAL_JAR` 指定，文件不存在时跳过这一项，同时给出提示。
+单元测试与 Robolectric 测试覆盖参数映射，结果与错误 JSON，errId 映射，WAV 读写，VAD，状态机，autoRetry，生命周期，回调线程与 `SkEgn` 接口，以及朗读进度的中间结果，实时评测通道的退回与重连，WebSocket 客户端的握手，掩码，分片，心跳，关闭与帧大小上限。`2.1.1` 增加的测试覆盖边录边传的默认与关闭，permessage-deflate 的协商，压缩消息的解压与解压后的大小上限，gzip 结果的解压，`timing=1` 的发送条件与从结果中删除，分段耗时日志的内容与日志中没有密钥。压缩测试使用测试内的 WebSocket 服务端，分别在保留与不保留压缩上下文时压缩消息。`2.2.0` 增加的测试覆盖不支持内核的错误文字，各个入口的 WARN 日志，`skegn_start` 立即回调与之后 `skegn_feed` 和 `skegn_stop` 的返回值，抛异常开关在各个入口的行为，`TtsClient` 与 `ReportClient` 的请求，签名，重试，错误码，线程与日志，在平台模拟服务上的语音合成，报告查询与等待终稿，以及分段耗时日志中的 `recordId`。`2.3.0` 增加的测试覆盖连续评测：关闭时与 `2.2.0` 相同的拒绝，三题连着录音，结果按完成的先后发给各自的监听器，中间结果不串题，上限，取消，释放与去掉监听器，等待结果的一题退回整段上传，固定的 `recordName` 不覆盖等待结果的录音，文件评测与 `STRecorder` 录好的文件，状态，等待个数，音频焦点与日志，以及报告查询遇到 `partial` 时继续等待。这些测试使用测试内的实时评测通道与 HTTP 传输，由测试决定每个结果何时返回，另有两项在平台模拟服务上用真实的 WebSocket 与 HTTP 连接同时评测多题。`2.4.0` 增加的测试覆盖评测失败的回调：传入 `OnRecorderListener` 与 `OnRecordListener` 时，各种结束方式的回调与日志同 `2.3.0` 逐字相同，传入 `YuguRecorderListener` 时失败只回调一次 `onScoreFail`，覆盖实时评测通道三次失败，整段上传失败，录音过短，引擎未初始化，不支持的内核，连续评测时各题各自回调，回调线程与时刻，评测过程中发生意外错误或线程被中断时同样有回调，以及上传途中网络断流时到总时限即回调。集成测试启动仓库中 `tools/mock-server` 的平台模拟服务，需要 Node 20 与 `tools/mock-server/node_modules`。`api-compat-test` 中的代码按声通接口编写，分别对声通 jar 与平替 AAR 用 javac 编译，两次都要通过。声通 jar 不随仓库分发，路径由环境变量 `ST_ORIGINAL_JAR` 指定，文件不存在时跳过这一项，同时给出提示。
 
 沙箱集成测试 `SandboxIntegrationTest` 按声通接入方的写法调用真实平台，覆盖句子评测，段落逐字得分，未知 appKey 的鉴权错误，录音下载地址，朗读进度，边录边传时最终结果的压缩与平台耗时，以及整段上传时的 `Server-Timing`，每次运行最多 9 次平台调用，实时评测连接也计入。朗读进度一项按实时速度送入 `spec/fixtures/audio/zh_progress.wav`。设置环境变量 `YUGU_SANDBOX_APPKEY` 与 `YUGU_SANDBOX_SECRET` 后运行，`YUGU_SANDBOX_BASE` 默认为 `https://open.shengzhiai.com`，平台地址经 `EngineSetting.setServerAddress` 设置。未设置密钥时这些测试跳过，`./gradlew test` 照常通过。
 
@@ -833,7 +841,16 @@ api-compat-test/run.sh
 
 ### 评测失败后界面没有反馈
 
-评测失败时日志有一行 `evaluation failed`，写明 errId 与原因，随后回调开始评测时传入的监听器。界面没有变化时检查这几项：
+评测失败时日志有一行说明原因，随后回调开始评测时传入的监听器：
+
+| 日志中的文字 | 情形 |
+|---|---|
+| `evaluation failed` | 评测没有得到结果，例如网络或服务暂时不可用，录音太短 |
+| `startRecord rejected`，`existsAudioTrans rejected` | 开始被拒绝，例如引擎未初始化，引擎正忙，内核不受支持 |
+| `start failed` | 麦克风不可用，没有录音权限，或录音文件无法创建 |
+| `recording failed` | 录音中途出错 |
+
+界面没有变化时检查这几项：
 
 - `onScore` 中只处理了评测结果。失败时收到的是错误 JSON，没有 `result`。改用 `YuguRecorderListener`，或者先判断 `errId`，写法见“评测失败的回调”一节。
 - 日志中有 `no listener for the final callback` 一行。回调时监听器已经清除，常见原因是在 `stopRecord()` 之后马上调用了 `clearActivityListener()`，也可能是开始评测时没有传监听器。

@@ -5,7 +5,10 @@ import android.os.Looper;
 import com.shengzhiai.yugu.stcompat.YuguRecorderListener;
 import com.shengzhiai.yugu.stcompat.internal.CancelToken;
 import com.shengzhiai.yugu.stcompat.internal.CompatConfig;
+import com.shengzhiai.yugu.stcompat.internal.CompatEngine;
 import com.shengzhiai.yugu.stcompat.internal.HttpTransport;
+import com.shengzhiai.yugu.stcompat.internal.UrlConnectionTransport;
+import com.shengzhiai.yugu.stcompat.internal.WsClient;
 import com.shengzhiai.yugu.stcompat.internal.YLog;
 import com.shengzhiai.yugu.stcompat.testing.CompatTestBase;
 import com.shengzhiai.yugu.stcompat.testing.Ending;
@@ -13,7 +16,9 @@ import com.shengzhiai.yugu.stcompat.testing.Events;
 import com.shengzhiai.yugu.stcompat.testing.FakeAudio;
 import com.shengzhiai.yugu.stcompat.testing.FakeTransport;
 import com.shengzhiai.yugu.stcompat.testing.FakeWs;
+import com.shengzhiai.yugu.stcompat.testing.Fixtures;
 import com.shengzhiai.yugu.stcompat.testing.Main;
+import com.shengzhiai.yugu.stcompat.testing.TestWsServer;
 import com.shengzhiai.yugu.stcompat.testing.Transcript;
 import com.stkouyu.listener.OnRecordListener;
 import com.stkouyu.listener.OnRecorderListener;
@@ -24,6 +29,12 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -32,6 +43,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -128,12 +140,27 @@ public class ScoreFailTest extends CompatTestBase {
     /** The engine takes the next item: nothing is left busy by the failure before it. */
     private static void assertNextItemWorks(Ending.Stage stage) {
         Events next = new Events();
-        CompatConfig.setWsConnector(new FakeWs().script(new Ending.Platform()));
+        FakeWs ws = new FakeWs();
+        CompatConfig.setWsConnector(ws.script(new Ending.Platform()));
         stage.manager.startRecord(stage.item(), next.recorder);
         Main.idle();
         assertEquals("the next start is refused: " + next.startFail, Collections.singletonList("onStart"), next.log);
         assertEquals(1, next.count("onStart"));
+        if (YuguCompat.isStreamUpload()) {
+            // its thread connects in its own time; after the cancel it could take the connector of the next test
+            Main.await("connection of the next item", 10000, () -> ws.count() == 1);
+        }
         stage.manager.cancel();
+    }
+
+    /** What the listener of {@code kind} gets for a failure: 0 onScoreFail, 1 onScore, 2 onRecordEnd. */
+    private static String failure(int kind, int errId, String error, boolean initialised) {
+        String json = errorJson(errId, error, initialised);
+        return kind == 0 ? fail(errId, error, json) : (kind == 1 ? "onScore(" : "onRecordEnd(") + json + ")";
+    }
+
+    private Ending.Stage stage(int kind, Transcript t) {
+        return new Ending.Stage(this, kind == 0 ? split(t) : kind == 1 ? t.recorder : null, t.record);
     }
 
     // ================================================================ the callback
@@ -357,6 +384,216 @@ public class ScoreFailTest extends CompatTestBase {
         assertEquals(0, late.finals());
     }
 
+    /** Whatever else would end the same evaluation a second time, the app hears of the first end only. */
+    @Test
+    public void aSecondEndOfTheSameEvaluationIsNotCalledBack() throws Exception {
+        for (int kind = 0; kind < 3; kind++) {
+            Transcript t = fresh();
+            Ending.Stage stage = stage(kind, t);
+            stage.platform.answer("silent");
+            stage.read(stage.item());
+            Main.await("end", 10000, () -> stage.platform.ends.get() == 1);
+            CompatEngine engine = CompatEngine.get(null);
+            Object session = Ending.Stage.field(engine, "current");
+            Method end = CompatEngine.class.getDeclaredMethod("deliverFailure", session.getClass(), int.class, String.class);
+            end.setAccessible(true);
+            end.invoke(engine, session, 20009, "the first");
+            end.invoke(engine, session, 90005, "the second");
+            awaitFinals(t, 1);
+            assertEquals(failure(kind, 20009, "the first", true), last(t.calls()));
+            end.invoke(engine, session, 90005, "after the callback");
+            awaitFinals(t, 1);
+            stage.manager.cancel();
+        }
+    }
+
+    /** A refused start returns first and calls back afterwards, on the main thread whatever thread it was called on. */
+    @Test
+    public void refusedStartsCallBackAfterTheyReturnedOnTheMainThread() throws Exception {
+        String[] error = {"引擎未初始化", "不支持的评测内核：open.eval", "refText 为空"};
+        int[] errId = {60007, 60003, 60006};
+        for (int i = 0; i < 12 * errId.length; i++) {
+            int why = i / 12;
+            int kind = i % 3;
+            boolean file = i / 3 % 2 == 1;
+            boolean background = i / 6 % 2 == 1;
+            String what = errId[why] + " kind " + kind + (file ? " file" : " recording") + (background ? " background" : " main");
+            Transcript t = fresh();
+            Ending.Stage stage = stage(kind, t);
+            if (why == 0) {
+                stage.manager.recycle();
+                Main.idle();
+            }
+            RecordSetting item = why == 1 ? new RecordSetting("open.eval", "x")
+                    : why == 2 ? new RecordSetting(CoreType.CN_SENT_EVAL, "") : stage.item();
+            Runnable start = () -> {
+                if (file) {
+                    stage.file(item);
+                } else {
+                    stage.start(item);
+                }
+            };
+            if (background) {
+                Thread caller = new Thread(start, "caller");
+                caller.start();
+                caller.join();
+            } else {
+                start.run();
+            }
+            assertTrue("called back before the start returned: " + what + " " + t.calls(), t.calls().isEmpty());
+            assertFalse("nothing is queued on the main thread: " + what, shadowOf(Looper.getMainLooper()).isIdle());
+            awaitFinals(t, 1);
+            assertEquals(what, Collections.singletonList(failure(kind, errId[why], error[why], why > 0)), t.calls());
+        }
+    }
+
+    // ================================================================ a network that takes no more data
+
+    /** 200 seconds, 6.4 MB: more than the system buffers for a connection, so that writing blocks. */
+    private static final byte[] LONG = Fixtures.tone(200000, 5000);
+
+    /** Reads the beginning of every request, then neither reads on nor answers nor closes. */
+    private static final class StalledServer implements AutoCloseable {
+        private final ServerSocket socket = new ServerSocket();
+        private final List<Socket> taken = Collections.synchronizedList(new ArrayList<Socket>());
+
+        StalledServer() throws IOException {
+            socket.setReceiveBufferSize(4096);
+            socket.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0));
+            Thread t = new Thread(() -> {
+                while (!socket.isClosed()) {
+                    try {
+                        Socket s = socket.accept();
+                        taken.add(s);
+                        s.getInputStream().read(new byte[1024]);
+                    } catch (IOException e) {
+                        return;
+                    }
+                }
+            }, "stalled-server");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        String url() {
+            return "http://127.0.0.1:" + socket.getLocalPort();
+        }
+
+        int requests() {
+            return taken.size();
+        }
+
+        @Override
+        public void close() throws IOException {
+            socket.close();
+            synchronized (taken) {
+                for (Socket s : taken) {
+                    s.close();
+                }
+            }
+        }
+    }
+
+    /** The final callback comes at the total timeout and not before; the read timeout is far away. */
+    private static void assertFailsAtTheTotalTimeout(String what, Transcript t, long from, int totalMs) {
+        Main.await("final callback, " + what, 15000, () -> t.finals() > 0);
+        long ms = (System.nanoTime() - from) / 1000000L;
+        assertTrue(what + " after " + ms + " ms", ms >= totalMs - 50 && ms < totalMs + 5000);
+        Main.settle(100);
+        assertEquals(what + ": " + t.calls(), 1, t.finals());
+        assertTrue("off the main thread: " + t.offMain, t.offMain.isEmpty());
+    }
+
+    /**
+     * The network stops taking data in the middle of an upload while the connection stays open: the
+     * failure comes at the total timeout, for a file, for a recording uploaded after the stop and for one
+     * whose realtime channel was refused. Writing alone would block for a quarter of an hour.
+     */
+    @Test
+    public void anUploadThatStallsFailsAtTheTotalTimeout() throws Exception {
+        int total = 1000;
+        String error = "网络或服务端临时故障，可重评，autoRetry 默认重评此码: TIMEOUT timeout: the request did not end within "
+                + "the total timeout of " + total + " ms (attempts 1)";
+        for (String way : new String[] {"file", "upload after stop", "fallback"}) {
+            for (int kind = 0; kind < 3; kind++) {
+                String what = way + " kind " + kind;
+                Transcript t = fresh();
+                Ending.Stage stage = stage(kind, t);
+                try (StalledServer server = new StalledServer()) {
+                    YuguCompat.setBaseUrl(server.url());
+                    YuguCompat.setTimeouts(5000, 60000, total);
+                    CompatConfig.setTransport(new UrlConnectionTransport());
+                    CompatConfig.setWsConnector(FakeWs.REFUSING);
+                    YuguCompat.setStreamUpload(!"upload after stop".equals(way));
+                    RecordSetting item = stage.item();
+                    long from;
+                    if ("file".equals(way)) {
+                        item.setAudioPath(Fixtures.wavFile(app.getCacheDir(), "long.wav", LONG).getPath());
+                        from = System.nanoTime();
+                        stage.file(item);
+                    } else {
+                        stage.start(item);
+                        stage.feed(LONG);
+                        Main.settle(60);
+                        from = System.nanoTime();
+                        stage.manager.stopRecord();
+                    }
+                    assertFailsAtTheTotalTimeout(what, t, from, total);
+                    assertEquals(what, failure(kind, 20009, error, true), last(t.calls()));
+                    assertEquals(what, 1, server.requests());
+                    YuguCompat.setBaseUrl(null);
+                    assertNextItemWorks(stage);
+                }
+            }
+        }
+    }
+
+    /** The connection breaks after end and the new one takes only part of the replayed audio. */
+    @Test
+    public void aReplayThatStallsFailsAtTheTotalTimeout() throws Exception {
+        int total = 2000;
+        for (int kind = 0; kind < 3; kind++) {
+            Transcript t = fresh();
+            Ending.Stage stage = stage(kind, t);
+            try (TestWsServer server = new TestWsServer()) {
+                YuguCompat.setBaseUrl("http://127.0.0.1:" + server.port());
+                YuguCompat.setTimeouts(5000, 60000, total);
+                CompatConfig.setWsConnector(WsClient.CONNECTOR);
+                CountDownLatch ended = new CountDownLatch(1);
+                Thread platform = new Thread(() -> {
+                    try {
+                        TestWsServer.Peer first = server.next().handshake();
+                        server.smallBuffers();
+                        TestWsServer.Frame f = first.readFrame();
+                        while (!FakeWs.END.equals(f.text())) {
+                            f = first.readFrame();
+                        }
+                        ended.countDown();
+                        first.close();
+                        server.next().handshake();
+                    } catch (IOException | InterruptedException e) {
+                        // the test fails without the callback it waits for
+                    }
+                }, "platform");
+                platform.setDaemon(true);
+                platform.start();
+                stage.start(stage.item());
+                for (int i = 0; i < LONG.length; i += 32000) {
+                    stage.manager.feed(Arrays.copyOfRange(LONG, i, i + 32000));
+                }
+                Main.idle();
+                stage.manager.stopRecord();
+                Main.await("end", 10000, () -> ended.getCount() == 0);
+                assertFailsAtTheTotalTimeout("replay kind " + kind, t, System.nanoTime(), total - 500);
+                String text = last(t.calls());
+                assertTrue(text, text.startsWith(new String[] {"onScoreFail(20009, ", "onScore({", "onRecordEnd({"}[kind]));
+                assertTrue(text, text.contains("\"errId\":20009"));
+                YuguCompat.setBaseUrl(null);
+                assertNextItemWorks(stage);
+            }
+        }
+    }
+
     // ================================================================ no listener
 
     /** clearActivityListener before the result: no callback, as documented, and one line that says why. */
@@ -560,20 +797,53 @@ public class ScoreFailTest extends CompatTestBase {
         return n;
     }
 
-    /** Some devices throw other exceptions than expected when the microphone opens. */
+    /** Some devices throw other exceptions than expected when the microphone opens or starts. */
     @Test
     public void aMicrophoneThatThrowsIsAFailedStart() {
-        Transcript t = fresh();
-        Ending.Stage stage = new Ending.Stage(this, split(t), null);
-        CompatConfig.setAudioInputFactory((context, source) -> {
-            throw new UnsupportedOperationException("Cannot create AudioRecord");
-        });
-        stage.start(new RecordSetting(CoreType.CN_SENT_EVAL, "今天天气很好"));
-        awaitFinals(t, 1);
-        assertEquals(Collections.singletonList("onStartRecordFail(microphone unavailable or permission denied: "
-                + "java.lang.UnsupportedOperationException: Cannot create AudioRecord)"), t.calls());
-        assertEquals(SkEgnManager.engine_status.IDLE, stage.manager.getEngineStatus());
-        assertNextItemWorks(stage);
+        for (boolean opens : new boolean[] {false, true}) {
+            Transcript t = fresh();
+            Ending.Stage stage = new Ending.Stage(this, split(t), null);
+            FakeAudio mic = new FakeAudio(null).failStart(1, new UnsupportedOperationException("Cannot create AudioRecord"));
+            CompatConfig.setAudioInputFactory((context, source) -> {
+                if (!opens) {
+                    throw new UnsupportedOperationException("Cannot create AudioRecord");
+                }
+                return mic.open(context, source);
+            });
+            stage.start(new RecordSetting(CoreType.CN_SENT_EVAL, "今天天气很好"));
+            awaitFinals(t, 1);
+            assertEquals(Collections.singletonList("onStartRecordFail(microphone unavailable or permission denied: "
+                    + "java.lang.UnsupportedOperationException: Cannot create AudioRecord)"), t.calls());
+            assertEquals("a microphone that opened is released", mic.opened.get(), mic.released.get());
+            assertEquals(opens ? 1 : 0, mic.opened.get());
+            assertEquals(SkEgnManager.engine_status.IDLE, stage.manager.getEngineStatus());
+            assertNextItemWorks(stage);
+        }
+    }
+
+    /** The microphone does not start again after a pause: a failure, whatever the system throws, and the device is free. */
+    @Test
+    public void aMicrophoneThatDoesNotRestartIsAFailure() {
+        for (RuntimeException e : new RuntimeException[] {null, new SecurityException("microphone access was revoked")}) {
+            for (int kind = 0; kind < 3; kind++) {
+                Transcript t = fresh();
+                Ending.Stage stage = stage(kind, t);
+                FakeAudio mic = new FakeAudio(Ending.Stage.PCM).failStart(2, e);
+                CompatConfig.setAudioInputFactory(mic);
+                stage.start(new RecordSetting(CoreType.CN_SENT_EVAL, "今天天气很好"));
+                Main.settle(40);
+                stage.manager.pauseRecord();
+                stage.manager.restartRecord();
+                awaitFinals(t, 1);
+                String failure = failure(kind, 60004, "microphone could not be restarted", true);
+                assertEquals(kind == 2 ? Arrays.asList("onRecordStart()", failure) : Arrays.asList("onStart()", "onPause()", failure),
+                        t.calls());
+                assertEquals(1, mic.started.get());
+                assertEquals("released once", 1, mic.released.get());
+                assertTrue(t.lines().toString(), last(t.lines()).startsWith("E recording failed (errId 60004)"));
+                assertNextItemWorks(stage);
+            }
+        }
     }
 
     /** The low-level API: the same failures reach skegn_callback, a cancelled session none. */

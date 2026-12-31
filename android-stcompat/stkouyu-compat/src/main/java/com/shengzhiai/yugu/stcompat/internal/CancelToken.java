@@ -63,6 +63,19 @@ public final class CancelToken {
         return false;
     }
 
+    /**
+     * Ends the attempt in flight like {@link #cancel()} does; the call itself is not cancelled and goes
+     * on with the failure of this attempt (SDK 2.4.0).
+     */
+    public void abortAttempt() {
+        Closeable c;
+        synchronized (lock) {
+            c = active;
+            active = null;
+        }
+        closeQuietly(c);
+    }
+
     /** Registers the resource of the attempt in flight. Closes it at once when already cancelled. */
     public boolean attach(Closeable c) {
         synchronized (lock) {

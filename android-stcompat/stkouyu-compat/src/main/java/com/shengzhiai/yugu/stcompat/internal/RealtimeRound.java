@@ -535,9 +535,14 @@ public final class RealtimeRound {
     /** New connection with a fresh timestamp, nonce and signature, then the parameter frame; null when the round ended. */
     private Link open(int maxMessageBytes) throws IOException {
         final int gen;
+        long read = config.readTimeoutMs;
         synchronized (lock) {
             if (phase != STREAMING && phase != ENDING) {
                 return null;
+            }
+            if (phase == ENDING) {
+                // a reader that times out closes the socket, which also ends a replay that cannot be sent
+                read = Math.max(1L, Math.min(read, deadlineMs - now()));
             }
             gen = ++generation;
             connections++;
@@ -552,7 +557,7 @@ public final class RealtimeRound {
         q.put("idempotencyKey", config.tokenId);
         String url = handshakeUrl(config.baseUrl, config.coreType, q, config.secretKey);
         phases.wsConnectStart();
-        WsConnection ws = CompatConfig.wsConnector().connect(url, headers, config.connectTimeoutMs, config.readTimeoutMs,
+        WsConnection ws = CompatConfig.wsConnector().connect(url, headers, config.connectTimeoutMs, (int) read,
                 connectionListener(gen));
         phases.wsHandshakeDone(ws.extensions());
         ws.setMaxMessageBytes(maxMessageBytes);

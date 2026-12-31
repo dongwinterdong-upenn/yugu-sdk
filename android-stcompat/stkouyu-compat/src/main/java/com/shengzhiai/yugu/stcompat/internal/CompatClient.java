@@ -3,15 +3,21 @@ package com.shengzhiai.yugu.stcompat.internal;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Compat REST call {@code POST /{coreType}} with the shared retry semantics (DESIGN 2.2, 2.3):
  * every attempt of one logical call carries the same {@code Idempotency-Key}, a fresh
  * timestamp and nonce, and the signature of the text form fields. Retries stop at maxRetries, at
- * the first non-retryable error, or when the next back-off would pass the total deadline.
+ * the first non-retryable error, or when the next back-off would pass the total deadline. A request
+ * still running at the total deadline is ended there (SDK 2.4.0).
  *
  * <p>SDK 2.2.0: the JSON calls of TtsClient and ReportClient ({@link #executeApi}) go through the
  * same transport, signing, headers and retry loop; only the request and the success check differ.
@@ -107,6 +113,52 @@ public final class CompatClient {
 
         /** null when a 2xx answer is the result, otherwise the error it stands for. */
         CompatError checkSuccess(HttpTransport.Response r);
+    }
+
+    /** Runs the {@link Cutoff}s: one daemon thread for the process, started with the first request. */
+    private static final ScheduledThreadPoolExecutor CUTOFFS = cutoffs();
+
+    private static ScheduledThreadPoolExecutor cutoffs() {
+        ScheduledThreadPoolExecutor e = new ScheduledThreadPoolExecutor(1, new ThreadFactory() {
+            @Override
+            public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, "yugu-stcompat-deadline");
+                t.setDaemon(true);
+                return t;
+            }
+        });
+        // most requests end long before the deadline: nothing of them stays in the queue
+        e.setRemoveOnCancelPolicy(true);
+        return e;
+    }
+
+    /**
+     * Ends one attempt at the total deadline. The read timeout does not cover a request that is still
+     * being sent: when the network takes no more data and the connection stays open, writing blocks
+     * for as long as the system keeps the connection, about a quarter of an hour.
+     */
+    private static final class Cutoff implements Runnable {
+        private final CancelToken token;
+        private boolean ended;
+        private boolean late;
+
+        Cutoff(CancelToken token) {
+            this.token = token;
+        }
+
+        @Override
+        public synchronized void run() {
+            if (!ended) {
+                late = true;
+                token.abortAttempt();
+            }
+        }
+
+        /** The attempt is over and is not touched any more; true when the deadline ended it. */
+        synchronized boolean end() {
+            ended = true;
+            return late;
+        }
     }
 
     private final HttpTransport transport;
@@ -205,7 +257,7 @@ public final class CompatClient {
             int readTimeout = (int) Math.max(1L, Math.min((long) readTimeoutMs, deadline - now));
             HttpTransport.Request http = x.attempt(attempt, maxAttempts, readTimeout);
             try {
-                HttpTransport.Response r = transport.execute(http, token);
+                HttpTransport.Response r = send(http, token, deadline - now, totalTimeoutMs);
                 if (token.isCancelled()) {
                     throw cancelled(attempt);
                 }
@@ -244,6 +296,34 @@ public final class CompatClient {
             }
         }
         throw last;
+    }
+
+    /** {@link HttpTransport#execute}, ended with a timeout once {@code leftMs} have passed. */
+    private HttpTransport.Response send(HttpTransport.Request http, CancelToken token, long leftMs, long totalTimeoutMs)
+            throws IOException {
+        Cutoff cutoff = new Cutoff(token);
+        ScheduledFuture<?> timer = CUTOFFS.schedule(cutoff, Math.max(1L, leftMs), TimeUnit.MILLISECONDS);
+        try {
+            return transport.execute(http, token);
+        } catch (IOException e) {
+            throw cutoff.end() ? late(totalTimeoutMs, e) : e;
+        } catch (RuntimeException e) {
+            // HttpURLConnection may fail this way when another thread disconnects it
+            if (cutoff.end()) {
+                throw late(totalTimeoutMs, e);
+            }
+            throw e;
+        } finally {
+            cutoff.end();
+            timer.cancel(false);
+        }
+    }
+
+    private static IOException late(long totalTimeoutMs, Exception cause) {
+        IOException e = new SocketTimeoutException("the request did not end within the total timeout of "
+                + totalTimeoutMs + " ms");
+        e.initCause(cause);
+        return e;
     }
 
     private static CompatError cancelled(int attempts) {

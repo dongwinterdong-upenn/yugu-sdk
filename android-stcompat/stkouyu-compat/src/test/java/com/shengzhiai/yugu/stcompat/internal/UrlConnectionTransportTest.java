@@ -21,9 +21,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * The REST transport against a minimal HTTP server on a raw socket: gzip answers are decompressed
@@ -237,6 +239,47 @@ public class UrlConnectionTransportTest {
                 new byte[] {1, 2}, null, 5000, 5000);
         assertEquals(201, new UrlConnectionTransport().execute(untyped, null).status);
         assertEquals("application/octet-stream", server.requestHeaders.poll(5, TimeUnit.SECONDS).get("content-type"));
+    }
+
+    /** An upload ended while it still connects: disconnect does nothing then, and still nothing is sent. */
+    @Test
+    public void anUploadEndedWhileItConnectsIsNotSent() throws Exception {
+        final HttpTransport.Request[] requests = new HttpTransport.Request[2];
+        for (int i = 0; i < requests.length; i++) {
+            try (ServerSocket busy = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+                String url = "http://127.0.0.1:" + busy.getLocalPort() + "/sent.eval.cn";
+                Map<String, String> none = new LinkedHashMap<>();
+                requests[0] = new HttpTransport.Request("POST", url, none, new Multipart().addText("refText", "x"), 10000, 5000);
+                requests[1] = new HttpTransport.Request("POST", url, none, new byte[] {1, 2}, null, 10000, 5000);
+                // two connections fill the queue of the server, the next one waits until they are taken
+                Socket first = new Socket(busy.getInetAddress(), busy.getLocalPort());
+                Socket second = new Socket(busy.getInetAddress(), busy.getLocalPort());
+                final CancelToken token = new CancelToken();
+                final HttpTransport.Request request = requests[i];
+                final LinkedBlockingQueue<String> outcome = new LinkedBlockingQueue<>();
+                Thread call = new Thread(() -> {
+                    try {
+                        outcome.add("status " + new UrlConnectionTransport().execute(request, token).status);
+                    } catch (IOException e) {
+                        outcome.add(String.valueOf(e.getMessage()));
+                    }
+                }, "call");
+                call.start();
+                assertNull(outcome.poll(300, TimeUnit.MILLISECONDS));
+                token.abortAttempt();
+                busy.accept().close();
+                busy.accept().close();
+                busy.setSoTimeout(10000);
+                try (Socket s = busy.accept()) {
+                    s.setSoTimeout(5000);
+                    assertEquals("something was sent", -1, s.getInputStream().read());
+                }
+                assertEquals("aborted", outcome.poll(10, TimeUnit.SECONDS));
+                assertFalse("the call itself goes on", token.isCancelled());
+                first.close();
+                second.close();
+            }
+        }
     }
 
     @Test
