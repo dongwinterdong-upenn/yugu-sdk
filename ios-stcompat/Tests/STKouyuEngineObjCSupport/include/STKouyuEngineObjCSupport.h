@@ -144,6 +144,9 @@ FOUNDATION_EXPORT NSString *_Nullable YGSTCheckLoggedFailureIsCalledBackAtOnce(N
 /// 2.4.0: an evaluation started from within the failure callback, block or delegate, gets its result.
 FOUNDATION_EXPORT NSString *_Nullable YGSTCheckNextStartFromTheFailure(NSString *baseURL, NSString *specDir,
                                                                        NSTimeInterval timeout);
+/// 2.4.0: a server that takes part of an upload and then nothing, the connection open. Every attempt ends at
+/// its own timeout, the failure 20009 is called back once after the third, and the engine is free again.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckStalledUpload(NSTimeInterval timeout);
 /// 2.4.0 with maxPendingEvaluations 3: the second of three evaluations fails, its own onScoreFailBlock alone
 /// is told, the delegate hears two results and one failure.
 FOUNDATION_EXPORT NSString *_Nullable YGSTCheckFailureAmongPending(NSString *baseURL, NSString *specDir,

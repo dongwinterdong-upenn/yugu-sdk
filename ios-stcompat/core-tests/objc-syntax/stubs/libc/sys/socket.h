@@ -17,6 +17,7 @@ struct sockaddr {
 #define SOL_SOCKET 0xffff
 #define SO_REUSEADDR 0x0004
 #define SO_NOSIGPIPE 0x1022
+#define SO_RCVBUF 0x1002
 #define SHUT_RD 0
 #define SHUT_WR 1
 #define SHUT_RDWR 2

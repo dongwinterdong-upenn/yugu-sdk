@@ -39,11 +39,11 @@ extension UIViewController {
 // The Swift code of README.md, 生命周期示例 and 评测失败的回调, word for word, as an app would paste it.
 // EvaluationEndingTests.testReadmeCodeIsTheCompiledCode compares the two.
 
-func messageOf(_ errId: Int, _ error: String) -> String {
+func messageOf(_ errId: Int) -> String {
     switch errId {
     case 20009: return "网络或服务暂时不可用，请稍后再试"
     case 60002, 60005: return "录音太短，请重新录音"
-    case 40902: return error // 额度用完或套餐到期，平台给出的说明可以直接显示
+    case 40902: return "暂时无法评测，请联系老师" // 额度用完或套餐到期，error 写明原因，只写进日志
     default: return "评测失败，请再试一次，错误码 \(errId)"
     }
 }
@@ -68,12 +68,13 @@ class ReadingViewController: UIViewController {
         test.refText = refText
         test.duration = 15000
         test.onScoreFailBlock = { [weak self] errId, error, json in
-            print("评测失败", json)
-            self?.showMessage(messageOf(errId, error)) // 见“评测失败的回调”一节
+            print("评测失败", errId, error)
+            self?.showMessage(messageOf(errId)) // 见“评测失败的回调”一节
         }
         engine.start(with: test, onStart: nil,
-                     onStartFail: { reason in
-                         print(reason ?? "") // 没有录音权限，上一题还没有返回结果等
+                     onStartFail: { [weak self] reason in
+                         print("没有开始录音", reason ?? "")
+                         self?.showMessage("录音没有开始，请检查录音权限后再试")
                      },
                      onPause: nil, onTick: nil, onRecording: nil,
                      onRecordEnd: {
@@ -107,7 +108,8 @@ class ReadingPage: UIViewController, YuguTestEngineDelegate {
     }
 
     func kyTestEngineDidScoreFail(_ errId: Int, error: String, json: String) {
-        showMessage(messageOf(errId, error))
+        print("评测失败", errId, error)
+        showMessage(messageOf(errId))
     }
 }
 
@@ -679,6 +681,11 @@ final class EvaluationEndingTests: XCTestCase {
         XCTAssertNil(YGSTCheckNextStartFromTheFailure(base, spec, 30))
     }
 
+    /// The network stalls in the middle of an upload while the connection stays open.
+    func testUploadThatStallsEndsWithTheFailure() {
+        XCTAssertNil(YGSTCheckStalledUpload(30))
+    }
+
     func testFailureAmongPendingEvaluations() throws {
         let (base, spec) = try mock()
         XCTAssertNil(YGSTCheckFailureAmongPending(base, spec, 30))
@@ -743,9 +750,9 @@ final class EvaluationEndingTests: XCTestCase {
         engine.delegate = nil
         engine.delete()
         XCTAssertEqual(shown, ["result", "评测失败，请再试一次，错误码 60001"])
-        XCTAssertEqual(messageOf(20009, "code=50200"), "网络或服务暂时不可用，请稍后再试")
-        XCTAssertEqual(messageOf(60005, ""), "录音太短，请重新录音")
-        XCTAssertEqual(messageOf(40902, "套餐额度和账户余额均不足"), "套餐额度和账户余额均不足")
+        XCTAssertEqual(messageOf(20009), "网络或服务暂时不可用，请稍后再试")
+        XCTAssertEqual(messageOf(60005), "录音太短，请重新录音")
+        XCTAssertEqual(messageOf(40902), "暂时无法评测，请联系老师")
     }
 
     func testReadmeCodeIsTheCompiledCode() throws {

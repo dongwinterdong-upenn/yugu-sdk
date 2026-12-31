@@ -87,13 +87,14 @@ Objective-C：
     test.refText = refText;
     test.duration = 15000;
     test.onScoreFailBlock = ^(NSInteger errId, NSString *error, NSString *json) {
-        NSLog(@"评测失败 %@", json);
-        [weakSelf showMessage:MessageOf(errId, error)]; // 见“评测失败的回调”一节
+        NSLog(@"评测失败 %ld %@", (long)errId, error);
+        [weakSelf showMessage:MessageOf(errId)]; // 见“评测失败的回调”一节
     };
     [[KYTestEngine sharedInstance] startEngineWithTestConfig:test
         onStartBlock:nil
         onStartFailBlock:^(NSString *failReason) {
-            // 没有录音权限，上一题还没有返回结果等
+            NSLog(@"没有开始录音 %@", failReason);
+            [weakSelf showMessage:@"录音没有开始，请检查录音权限后再试"];
         }
         onPauseBlock:nil
         onTickBlock:nil
@@ -146,12 +147,13 @@ class ReadingViewController: UIViewController {
         test.refText = refText
         test.duration = 15000
         test.onScoreFailBlock = { [weak self] errId, error, json in
-            print("评测失败", json)
-            self?.showMessage(messageOf(errId, error)) // 见“评测失败的回调”一节
+            print("评测失败", errId, error)
+            self?.showMessage(messageOf(errId)) // 见“评测失败的回调”一节
         }
         engine.start(with: test, onStart: nil,
-                     onStartFail: { reason in
-                         print(reason ?? "") // 没有录音权限，上一题还没有返回结果等
+                     onStartFail: { [weak self] reason in
+                         print("没有开始录音", reason ?? "")
+                         self?.showMessage("录音没有开始，请检查录音权限后再试")
                      },
                      onPause: nil, onTick: nil, onRecording: nil,
                      onRecordEnd: {
@@ -193,29 +195,31 @@ Swift 里的方法名由编译器按头文件推导，与使用声通 framework 
 
 `2.4.0` 起，评测失败可以走单独的回调。有 block 与代理两种写法，声明都在 `YuguCompat.h`，原有的接口不变：
 
-1. block 写法：给 `KYTestConfig` 设置 `onScoreFailBlock`。这次评测的失败只到这个 block，`testResultBlock` 与 `onScoreBlock` 只收结果，写法见“生命周期示例”一节。
-2. 代理写法：代理对象遵循 `YuguTestEngineDelegate`，实现 `kyTestEngineDidScoreFail:error:json:`。失败只到这个方法，`kyTestEngineDidScore:` 只收结果。
+1. block 写法：给 `KYTestConfig` 设置 `onScoreFailBlock`。这次评测失败时回调 `onScoreFailBlock`，代替 `testResultBlock` 与 `onScoreBlock`，后两个 block 只收结果，写法见“生命周期示例”一节。
+2. 代理写法：代理对象遵循 `YuguTestEngineDelegate`，实现 `kyTestEngineDidScoreFail:error:json:`。评测失败时回调这个方法，代替 `kyTestEngineDidScore:`，后者只收结果。
 
-两种写法相互独立，同时使用时各回调一次，参数相同：
+block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。只想收一次时，两个都用新写法，或只用一个。
+
+两种写法的参数相同：
 
 | 参数 | 说明 |
 |---|---|
 | `errId` | 错误码，全部取值见“错误 JSON 与 errId”一节 |
-| `error` | 错误说明，可能含技术细节，用于日志与排查 |
-| `json` | 完整的错误 JSON |
+| `error` | 错误说明，含技术细节，也可能是套餐到期一类的平台说明，用于日志与排查，不直接显示给用户 |
+| `json` | 完整的错误 JSON。其中 `applicationId` 是完整的 appKey，写日志时只记 `errId` 与 `error` |
 
 给用户看的提示语按 `errId` 选择：
 
 ```objc
-static NSString *MessageOf(NSInteger errId, NSString *error) {
+static NSString *MessageOf(NSInteger errId) {
     switch (errId) {
         case 20009:
             return @"网络或服务暂时不可用，请稍后再试";
         case 60002:
         case 60005:
             return @"录音太短，请重新录音";
-        case 40902: // 额度用完或套餐到期，平台给出的说明可以直接显示
-            return error;
+        case 40902: // 额度用完或套餐到期，error 写明原因，只写进日志
+            return @"暂时无法评测，请联系老师";
         default:
             return [NSString stringWithFormat:@"评测失败，请再试一次，错误码 %ld", (long)errId];
     }
@@ -223,11 +227,11 @@ static NSString *MessageOf(NSInteger errId, NSString *error) {
 ```
 
 ```swift
-func messageOf(_ errId: Int, _ error: String) -> String {
+func messageOf(_ errId: Int) -> String {
     switch errId {
     case 20009: return "网络或服务暂时不可用，请稍后再试"
     case 60002, 60005: return "录音太短，请重新录音"
-    case 40902: return error // 额度用完或套餐到期，平台给出的说明可以直接显示
+    case 40902: return "暂时无法评测，请联系老师" // 额度用完或套餐到期，error 写明原因，只写进日志
     default: return "评测失败，请再试一次，错误码 \(errId)"
     }
 }
@@ -251,7 +255,8 @@ func messageOf(_ errId: Int, _ error: String) -> String {
 }
 
 - (void)kyTestEngineDidScoreFail:(NSInteger)errId error:(NSString *)error json:(NSString *)json {
-    [self showMessage:MessageOf(errId, error)];
+    NSLog(@"评测失败 %ld %@", (long)errId, error);
+    [self showMessage:MessageOf(errId)];
 }
 
 @end
@@ -269,16 +274,18 @@ class ReadingPage: UIViewController, YuguTestEngineDelegate {
     }
 
     func kyTestEngineDidScoreFail(_ errId: Int, error: String, json: String) {
-        showMessage(messageOf(errId, error))
+        print("评测失败", errId, error)
+        showMessage(messageOf(errId))
     }
 }
 ```
 
 - 次数：每次评测最后只有一次回调，成功为 `eof` 等于 1 的结果，失败为失败回调。没有录音权限与引擎正忙时评测没有开始，由 `onStartFailBlock` 与 `finishBlock` 收到，见“回调规则”一节。主动取消的评测没有回调。
-- 时间：录音太短，引擎未初始化等情况在本地就能判断，马上回调。网络或服务暂时不可用时先自动重试 2 次，仍然失败才回调，一般在停止录音后十几秒，长段落更久。一直收不到应答时，每次请求最多等 60 秒，可以用 `serverTimeout` 调短，整次评测最多 300 秒。
-- 线程：在主线程回调。回调时引擎已经空闲，可以在失败回调中直接开始下一次评测。
+- 时间：录音太短，引擎未初始化等情况在本地就能判断，马上回调。网络或服务暂时不可用时先自动重试 2 次，仍然失败才回调。一直收不到应答时，每次请求最多等 60 秒，上传途中网络断流时也是如此。这一时间取 `serverTimeout` 与 `connectTimeout` 中较大的值，`connectTimeout` 默认 20 秒，想要更短时两项一起调。从停止录音算起，300 秒之后不再重试，已经发出的请求仍会等到自己的超时，见“重试与自动重评”一节。
+- 线程：在主线程回调。回调时引擎已经空闲，可以在失败回调中直接开始下一次评测。打开流水线评测后，下一题正在录音时除外。
 - `finishBlock` 只表示开始是否成功。引擎未初始化，内核不支持与 `refText` 为空时，`finishBlock` 收到 NO，失败回调也收到一次，提示语在其中一处给出即可。
 - 不使用这两种写法时，失败照旧以错误 JSON 回到 `testResultBlock`，`onScoreBlock` 与 `kyTestEngineDidScore:`。错误 JSON 有 `errId`，结果 JSON 没有。
+- 把 `KYTestConfig` 存成页面的属性时，`onScoreFailBlock` 里要像示例那样用 weak 引用 `self`，强引用会造成循环引用，页面无法释放。
 
 ## 评测内核
 
@@ -394,7 +401,7 @@ YuguCompat.throwOnUnsupportedCoreType = YES;
 | `forceRecord` | 只有 `stopEngine` 才结束本次评测 |
 | `autoRetry`，`errIds` | 自动重评 |
 | `getParam` | 结果 JSON 带上 `params` |
-| `serverTimeout` | 本次请求的超时，单位秒 |
+| `serverTimeout` | 本次评测单个请求的超时，单位秒，与 `connectTimeout` 取较大的值 |
 | `userId` | 写入结果 JSON 的 `userId` |
 
 照收但不生效的属性：
@@ -425,7 +432,7 @@ YuguCompat.throwOnUnsupportedCoreType = YES;
 
 ## 回调规则
 
-全部回调在主线程，按发生顺序回调。一次评测在结果回调里收到一份结果 JSON 或错误 JSON，`realtime_feedback` 为 YES 时在此之前还会收到若干份 `eof` 为 0 的朗读进度 JSON，见朗读进度一节。调用 `cancelEngine` 或 `deleteEngine` 之后这次评测不再有任何回调。结果回调指 `testResultBlock` 或 `onScoreBlock`，同时回调代理的 `kyTestEngineDidScore:`。设置了 `onScoreFailBlock` 或代理实现了 `kyTestEngineDidScoreFail:error:json:` 时，错误 JSON 改为到失败回调，见“评测失败的回调”一节。
+全部回调在主线程，按发生顺序回调。一次评测在结果回调里收到一份结果 JSON 或错误 JSON，`realtime_feedback` 为 YES 时在此之前还会收到若干份 `eof` 为 0 的朗读进度 JSON，见朗读进度一节。调用 `cancelEngine` 或 `deleteEngine` 之后这次评测不再有任何回调。结果回调指 `testResultBlock` 或 `onScoreBlock`，同时回调代理的 `kyTestEngineDidScore:`。设置了 `onScoreFailBlock` 时，失败回调这个 block，代替 `testResultBlock` 与 `onScoreBlock`。代理实现了 `kyTestEngineDidScoreFail:error:json:` 时，失败回调这个方法，代替 `kyTestEngineDidScore:`。block 与代理各自独立，互不影响。只在其中一个用了新写法时，另一个照旧收到错误 JSON。只想收一次时，两个都用新写法，或只用一个。写法见“评测失败的回调”一节。
 
 开始成功时 `finishBlock` 收到 YES 与 tokenId，录音与 feed 模式随后回调 `onStartBlock` 与 `kyTestEngineDidRecordStart`。开始失败时 `finishBlock` 收到 NO 与错误 JSON，其余回调与安卓平替层一致：
 
@@ -437,7 +444,7 @@ YuguCompat.throwOnUnsupportedCoreType = YES;
 | refText 为空 | 60006 | 结果回调 |
 | 麦克风不可用或没有录音权限 | 60004 | `onStartFailBlock` 与 `kyTestEngineDidRecordStartFail:` |
 
-使用失败回调时，表中的结果回调指失败回调。只用代理的应用需要传入 `finishBlock`，引擎正忙时的错误 JSON 只到 `finishBlock`。
+使用失败回调时，表中的结果回调指各自的失败回调，block 与代理中没有用新写法的一个照旧收到错误 JSON。只用代理的应用需要传入 `finishBlock`，引擎正忙时的错误 JSON 只到 `finishBlock`。
 
 录音过程的回调：
 
@@ -594,7 +601,7 @@ YuguCompat.streamUpload = false
 
 1. 整段上传的评测结果：NSURLSession 自动在请求头带上 `Accept-Encoding: gzip, deflate, br`，回调之前自动解压，平台对评测结果做 gzip 压缩，1.5 MB 的段落结果在网络上约 120 KB。平替包不改这个请求头。
 2. 边录边传的终评帧：平替包使用系统的 NSURLSessionWebSocketTask，由系统自行在握手里提出 `permessage-deflate`，平台接受后终评帧压缩传输，系统解压之后交给平替包。系统同时压缩上行的音频帧。平替包不另写 WebSocket 实现，也不改握手里的这个请求头，系统没有提出时终评帧不压缩传输。
-3. 是否提出由系统版本决定，Apple 的接口文档没有说明。Apple 开发者论坛上 Apple 技术支持工程师的答复与抓包显示 URLSession 的 WebSocket 握手带 `Sec-WebSocket-Extensions: permessage-deflate`，出处与核对情况见验证状态一节。
+3. 是否提出由系统版本决定，Apple 的接口文档没有说明。Apple 技术支持工程师在开发者论坛的答复与抓包显示 URLSession 的 WebSocket 握手带 `Sec-WebSocket-Extensions: permessage-deflate`，出处为 https://developer.apple.com/forums/thread/775190 。macOS 上的测试核对过协商与解压。
 4. 分段耗时日志里 `deflate` 表示这一次协商成功，`gzip` 表示整段上传的结果经 gzip 压缩，`wire` 为结果在网络上的字节数。系统不报告终评帧在网络上的字节数，边录边传时 `wire` 记为 `-`。
 
 ## 朗读进度
@@ -701,6 +708,7 @@ static void StartReadingWithProgress(UILabel *label) {
 | 60008 | 引擎正忙，上一次评测未结束 | 本机检查 |
 | 60009 | 音频大于 50 MB 或长于 300 秒 | 本机检查文件大小与 WAV 和 PCM 的时长，不上传 |
 | 90005 | 平台响应无法解析 | 成功响应里没有 `result` |
+| 90010 | 平台地址不合法，或请求无法生成，`error` 写明原因 | 本机检查，不发请求 |
 | 90011 | 证书校验失败 | TLS 错误，或 App Transport Security 拦截了 http 地址 |
 
 错误响应体没有错误码时按 HTTP 状态取码：401 为 40100，403 为 40300，404 为 40400，409 为 40900，501 为 50010，其他 4xx 为 40001，其他 5xx 为 50000，其余状态为 90005。完整错误码表见优谷雅言 SDK 仓库根目录的 `ERRORS.md`。
@@ -710,7 +718,7 @@ static void StartReadingWithProgress(UILabel *label) {
 ## 重试与自动重评
 
 1. 每次评测的 tokenId 同时作为请求头 `Idempotency-Key`，重试与自动重评都用同一个 tokenId。平台对同一个 tokenId 只计费一次，重复提交得到第一次的结果。
-2. 网络错误，超时，可重试的 HTTP 状态与可重试的错误码自动重试，一次提交最多 3 次请求，两次重试的间隔约 200 毫秒与 400 毫秒，上下浮动 30%。响应带 `Retry-After` 时至少等待该时长，最多 30 秒。重试与等待限定在一次评测 300 秒的总时限内，下一次重试会越过总时限时不再重试，直接按评测失败回调。
+2. 网络错误，超时，可重试的 HTTP 状态与可重试的错误码自动重试，一次提交最多 3 次请求，两次重试的间隔约 200 毫秒与 400 毫秒，上下浮动 30%。响应带 `Retry-After` 时至少等待该时长，最多 30 秒。从停止录音算起，音频文件从开始评测算起，300 秒之后不再重试，自动重评也计算在内。下一次重试会越过这一时限时，直接按评测失败回调。已经发出的请求仍会等到自己的超时。
 3. 400 等不可重试的错误不重试，直接按评测失败回调。
 4. `autoRetry` 为 YES 时，错误 JSON 的 errId 落在 `errIds` 里的评测用同一个 tokenId 重新提交，最多 2 次。`errIds` 默认为 `@[@"20009"]`，元素可以是字符串或数字。
 5. `YuguCompat` 可以调整重试次数与总时限。
@@ -766,7 +774,7 @@ YuguCompat.baseURL = @"https://sandbox.example.com";   // 优先于 KYStartEngin
 [YuguCompat setLogLevel:YuguCompatLogLevelDebug];      // 优先于 KYStartEngineConfig.logLevel
 [YuguCompat setLogHandler:^(NSInteger level, NSString *message) { /* 写入应用自己的日志 */ }];
 YuguCompat.maxRetries = 2;      // 一次提交内的重试次数，0 到 5
-YuguCompat.totalTimeout = 300;  // 一次评测的总时限，单位秒
+YuguCompat.totalTimeout = 300;  // 停止录音多久之后不再重试，单位秒
 YuguCompat.streamUpload = YES;  // 录音与 feed 边录边传，默认 YES，见边录边传一节
 YuguCompat.throwOnUnsupportedCoreType = NO; // 不支持的内核改为抛出异常，默认 NO，见不支持的内核一节
 YuguCompat.maxPendingEvaluations = 0;       // 录音时最多几次评测在后台等结果，默认 0 为一次一个，见流水线评测一节
@@ -938,20 +946,13 @@ python3 tools/headers-diff.py --original /path/to/STKouyuEngine.framework/Header
 
 ## 验证状态
 
-Linux 上的结果截至 2026-12-31，对应 `2.4.0`，沙箱用例截至 2026-10-13，对应 `2.1.2`。macOS 构建机上的结果截至 2026-12-31，对应 `2.4.0`，GitHub Actions 运行 52940506724 的 11 个作业全部通过，swift test 58 项，iOS 模拟器 54 项，各有沙箱用例 1 项跳过，其余全部通过。`2.3.0` 于 2026-10-14 在运行 38549911436 中通过，`2.2.0` 于 2026-10-13 在运行 38397557283 中通过。
+`2.4.0` 用 Xcode 16.4 在 macOS 15 上构建和测试。macOS，iOS 模拟器与 iOS 真机三种目标都构建通过，没有警告，真机目标的最低系统版本为 iOS 12。测试在 macOS 15 与 iOS 18.5 模拟器上运行，全部通过，评测请求由测试用的模拟平台应答。签名与评测协议另在 2026 年 10 月连接真实平台核对过。
 
-| 部分 | 状态 |
-|---|---|
-| C 核心 | 签名，参数映射，multipart，WAV，VAD，重试判断，错误映射与结果 JSON 组装都在 `Sources/STKouyuEngine/core`。`2.1.0` 的握手地址与签名，参数帧，进度帧解析，`eof` 为 0 的 JSON 组装，按位置去重，以及实时评测的连接，心跳，回退整段评测与结束后重连的判断也在这里。`2.1.1` 的参数帧选项，`Server-Timing` 与平台耗时字段的解析，分段耗时日志的格式化也在这里，平台耗时字段不进结果 JSON 有专门的用例。`2.1.2` 的内核表放开 `open.eval.cn`，开放题的 `refText` 不能由 `refPinyin` 代替，也有专门的用例。`2.2.0` 的语音合成请求体与签名参数，报告路径，补全音频地址，`{code, message, data}` 响应的分类，报告字段，等待终稿的判断，调用日志一行与不支持内核的错误文字也在这里，签名与另行计算的 HMAC 值核对。`2.3.0` 的流水线评测忙碌判断，开关取值的限定，三种日志一行与报告查询的 `partial` 也在这里，忙碌判断与另行写出的规则逐项核对，默认关闭，三题连读，上限，取消与 `audioPath` 几种情形按引擎的记录方式重放。Linux 上用 gcc 13 按 C99 编译零警告，114 组单元测试 14471 项检查全部通过，AddressSanitizer 与 UndefinedBehaviorSanitizer 下同样通过，行覆盖率 99.05%，实时评测，分段耗时，`2.2.0` 与 `2.3.0` 新增部分 100%。2026-10-08 在 macOS 上用 Xcode 15.4 的 clang 跑过 `2.0.0` 的同样步骤，结果一致。按 2026-10-08 录下的平台返回核对，平台返回的 `audioUrl` 原样进入结果 JSON 末尾，单句段落与多句段落的 `details` 补充方式相同。按 2026-10-12 录下的四份进度帧与共享签名向量核对朗读进度 |
-| 集成测试 | C 核心按 KYTestEngine 的请求方式连接平台模拟服务 `tools/mock-server/server.mjs`，47 个场景 934 项检查在 Linux 上通过，其中 `2.0.0` 的 21 个场景 2026-10-08 在 macOS 上也通过。`2.1.0` 的 12 个场景经测试用的 WebSocket 客户端跑实时评测：模拟服务按同一算法校验握手签名，进度回调的 `words` 依次拼起来不重不漏，握手被拒，结束前断线与心跳超时时用同一个 tokenId 整段评测，结束时断线，结束后出错与终评超时时重连重放，只计费一次，重试用尽得到 20009，进度不一致与没有进度两种故障，以及短于 1 秒的录音不发结束帧。`2.0.0` 的场景覆盖 500 与 429 重试，读超时与平台处理中两种情形下同一 tokenId 的多次提交只计费一次，409 40901 等待后重试，每次请求换新的 nonce，段落内核的逐字得分与 details 补充，`attachAudioUrl` 作为表单字段发送，400 不重试，autoRetry，签名错误，以及本机错误不发请求。`2.1.1` 的 5 个场景：不带 `realtime_feedback` 的默认边录边传，参数帧不带 `realtime_feedback`，握手被拒时用同一个 tokenId 整段评测，info 级别时请求带 `timing=1` 与 `"timing":1`，模拟服务照常验签，以及连接测试用服务 `core-tests/integration/timing_server.py` 的整段评测与实时评测，核对 `Server-Timing`，平台耗时字段不进结果 JSON 与分段耗时日志的各字段。`2.1.2` 的 1 个场景：`open.eval.cn` 走自己的路径，`refText` 与 `qType` 照原样发送，`refPinyin` 不能代替开放题的 `refText`，结果原样进入结果 JSON，实时评测不回调朗读进度。`2.2.0` 的 7 个场景经 C 核心连接平台模拟服务的语音合成与报告查询接口：请求体只含设置过的字段，签名与另行计算的 HMAC 值一致，模拟服务照常验签，重试沿用同一个幂等键，业务单号作为幂等键时重复提交只计费一次，查询不带幂等键，路径中的 recordId 经过编码，503 与断网后重试，400，401 与不存在的记录不重试，本机检查不发请求，即时稿每隔约 1000 毫秒再查一次，直到终稿或时间用完，第一次查询失败时以该错误结束，之后的查询失败时返回最近一次查到的结果，打印一行 warn 日志。另有用例核对不支持内核的错误文字，C 接口的空内核按未指定处理，以及分段耗时一行的 recordId。`2.3.0` 的 1 个场景连接 `timing_server.py` 的报告查询，平台依次回答 `pending`，`partial` 与 `final`：等待终稿时每隔约 1000 毫秒再查，`partial` 时继续，`final` 时结束，不等待时 `partial` 作为结果返回，`isFinal` 为 0，时间用完时返回最近一次的 `partial`，`instant` 不再查 |
-| 沙箱测试 | 设置 `YUGU_SANDBOX_APPKEY` 与 `YUGU_SANDBOX_SECRET` 后，`ci/ios-stcompat.sh` 的 sandbox 步骤让同一套 C 核心经 HTTPS 连接真实平台，校验证书与主机名，依次跑八个用例。`sent.eval.cn` 句子评测得到数值型 `result.overall`，结果 JSON 不带 `audioUrl`，`para.eval.cn` 段落评测的 `details` 每项带 `overall` 与 `pronunciation`，带 `attachAudioUrl` 的句子评测在结果 JSON 末尾得到平台返回的 https 下载地址 `audioUrl`，平台不认识的 appKey 得到鉴权类 errId，`pinyin` 题缺 `refPinyin` 得到 40001，两个错误用例都只发一次请求，不触发评测。实时评测用例按实时速度经 wss 上传客户例句，核对进度回调与终评。每次运行最多 8 次平台调用，密钥只经环境变量传给测试程序，不出现在命令行与日志里。没有密钥时这一步记为跳过。2026-10-08 平台更新后实测五个用例 59 项检查全部通过，共 5 次平台调用。2026-10-12 实测实时评测用例 77 项检查通过，平台接受握手签名与参数帧，7 次进度回调依次覆盖 25 个字，每个字一次，终评 78 分，1 次平台调用。`2.1.1` 起评测用例按 info 级别请求平台耗时，另有一个段落按实时速度边录边传的用例。2026-10-13 实测七个用例 165 项检查全部通过，共 7 次平台调用：整段评测的分段耗时一行带 `Server-Timing` 给出的平台耗时，边录边传的段落参数帧不带 `realtime_feedback`，终评带平台耗时字段与 `wsFirstAudioAt`，交给应用的结果 JSON 不带平台耗时字段。`Tests/STKouyuEngineTests/SandboxTests.swift` 经 Objective-C 接口跑其中四个用例与 `2.1.1` 的边录边传段落用例，不含 `attachAudioUrl` 用例，`2.1.0` 的四个用例已在 macOS 与 iOS 模拟器上编译，GitHub 的推送构建不注入沙箱密钥，这些用例在 macOS 上尚未运行。`2.1.2` 新增中文开放题用例，两条参考答案“我是学生”与“我不是学生”用竖线隔开，作答音频为 `zh_open_answer.wav`，核对 `openTaskAudit.refKind` 为 `answers`，总分高于原先的短答封顶，带声通的扁平字段，不带 `words`。2026-10-13 单独实测这个用例 15 项检查通过，1 次平台调用，总分 96。`2.2.0` 没有新增沙箱用例，语音合成与报告查询尚未连接真实平台验证 |
-| 头文件 | 与声通公开头文件比对 5 个文件 227 项声明，差异为 0，参数名也一致。`2.2.0` 的新接口，`2.3.0` 的两个类属性与 `2.4.0` 的失败回调都在本包独有的 `YuguCompat.h` 里，比对结果不变 |
-| 包清单 | Linux 上用 Swift `6.0.3` 加载 `Package.swift`，`swift package describe` 识别出全部目标与源文件，没有警告。macOS 上 Swift `5.10` 与 `6.1.2` 按同一份清单构建全部目标 |
-| Objective-C 层 | 2026-10-12 在 GitHub Actions 的 macos-14 构建机上用 Xcode 15.4 编译，链接，运行 `2.1.0`。swift build 构建 macOS 版，xcodebuild 构建 iOS 真机版与模拟器版，真机版部署目标为 iOS 12，构建日志零警告。Linux 上另用 libclang 18 按 Objective-C ARC 解析全部 `.m` 文件，对照手写的 Apple 接口桩声明做类型检查，22 个编译单元零错误零警告。接口桩为 WebSocket 接口带上 iOS 13 的可用性标注，iOS 12 目标下可用性判断之外的调用会报警告，现为零警告。`2.1.1` 的改动经同样的检查，22 个编译单元零错误零警告，接口桩新增 NSURLSessionTaskMetrics 与会话代理的声明，2026-10-13 在 GitHub Actions 运行 38347556835 中于 macOS 上编译通过。`2.1.2` 同样 22 个编译单元零错误零警告。`2.2.0` 新增 `YuguClients.m`，经同样的检查，24 个编译单元零错误零警告，接口桩新增 NSError 与 NSException 的构造方法与 `NS_SWIFT_NAME`，libclang 按头文件核对 Swift 名的参数个数，尚未在 macOS 上编译。`2.3.0` 的流水线评测与 `partial` 经同样的检查，24 个编译单元零错误零警告，接口桩新增 `HTTPMaximumConnectionsPerHost` 与 NSArray 的几个方法。测试转发器 `YGSTTestGate.m` 加入之后为 26 个编译单元，同样零错误零警告，接口桩另新增 BSD 套接字，`poll` 与 NSCondition 的声明。2026-10-14 在 GitHub Actions 运行 38549911436 中于 macOS 上编译通过。`2.4.0` 的失败回调经同样的检查，26 个编译单元零错误零警告，接口桩新增 NSString 与 NSArray 的几个方法以及 UIViewController，2026-12-31 在 GitHub Actions 运行 52940506724 中于 macos-15 构建机上用 Xcode 16.4 编译通过 |
-| XCTest | `Tests/STKouyuEngineTests` 的 Swift 测试与其调用的 Objective-C 检查 `Tests/STKouyuEngineObjCSupport`。macOS 上 swift test 执行 21 项，20 项通过，沙箱用例 1 项跳过，iOS 模拟器上 xcodebuild test 结果相同，连接平台模拟服务的文件评测，流式评测，取消，skegn 接口与七个实时评测用例在两处都通过。七个实时评测用例 `RealtimeFeedbackTests` 经 Objective-C 接口与 NSURLSessionWebSocketTask 连接平台模拟服务，覆盖进度回调，握手被拒与结束前断线时整段评测，结束后出错时重连重放，进度不一致，没有进度与取消。2026-10-08 测得 `Sources/STKouyuEngine` 的行覆盖率在 macOS 上为 58.50%，在模拟器上为 57.76%，录音器 `YGSTRecorder.m` 需要麦克风，测试没有覆盖。`2.1.1` 新增 `StreamUploadTests` 五项，连接平台模拟服务核对默认边录边传，`streamUpload` 关闭，握手被拒时整段评测，关闭时 `realtime_feedback` 照常边录边传，以及 `sdkLogEnable` 与 `logLevel` 为 2 时日志文件里的分段耗时。另新增 `TimingAndCompressionTests` 三项，只在 macOS 上运行，由测试启动 `timing_server.py`，核对 NSURLSessionWebSocketTask 的压缩协商与解压，NSURLSession 的 gzip 与 NSURLSessionTaskMetrics 分段。2026-10-13 在 GitHub Actions 运行 38347556835 中，swift test 29 项与 iOS 模拟器 26 项全部通过。`2.2.0` 新增 `UnsupportedCoreTypeTests` 四项与 `YuguClientsTests` 五项，核对不支持内核的错误文字，warn 日志与抛出异常，两个客户端连接平台模拟服务的结果与错误，以及 Swift 名，2026-10-13 在运行 38397557283 中通过。`2.3.0` 新增 `PipelinedEvaluationTests` 八项，经 Objective-C 接口连接平台模拟服务。引擎与模拟服务之间隔着测试里的转发器 `YGSTTestGate`，平台的每个结果都先停在转发器里，由用例按步骤放行，各题何时出结果是用例的一步，不靠模拟服务的延迟：默认关闭时两种开始方法都照旧回调 60008，三题连读时结果按放行先后回到各自的 block，tokenId 各自独立，朗读进度只回调到各自的 block，直到各自的终评，上一题的句末进度在下一题开始之后照常送到上一题，上限为 1 时第三题被拒，一题出结果之后可以开始，取消分两种情形核对：结果还在平台时取消，以及结果已经评测完，正在排队等主线程回调时取消，两种情形下都不再回调，`pendingEvaluations` 回到 0，结束帧之前断线的一题用同一个 tokenId 整段评测之后照常回调，`audioPath` 评测计为等结果的评测，另有开关的限定，日志与 Swift 名。`TimingAndCompressionTests` 另新增报告查询的 `partial` 一项。2026-10-14 在 GitHub Actions 运行 38549911436 中，swift test 47 项与 iOS 模拟器 43 项通过，各有沙箱用例 1 项跳过。`2.4.0` 新增 `EvaluationEndingTests` 十一项，连接平台模拟服务。22 种结束方式用两个开始评测方法各跑一遍：不使用失败回调时，回调的次数，先后，内容与 warn 日志同 `2.3.0` 逐条一致，使用 block，代理或两者时，失败只到失败回调，每次评测一次，都在主线程。另核对平台连续三次报错时失败回调紧跟在 `evaluation failed` 日志之后，在失败回调中直接开始下一次评测，连续评测时各题的失败各自回调，取消的评测没有回调，没有可以回调的对象时留一行 warn 日志，以及 Swift 名。README 的示例代码逐字编译，随测试运行。2026-12-31 在 GitHub Actions 运行 52940506724 中，swift test 58 项与 iOS 模拟器 54 项通过，各有沙箱用例 1 项跳过 |
-| macOS 构建 | `ci/ios-stcompat-macos.sh` 2026-10-12 在 GitHub Actions 的 macos-14 构建机上全部步骤通过：在 macOS 上重跑 C 核心的各步骤，swift build，iOS 真机与模拟器的 xcodebuild，连接平台模拟服务的 swift test，以及 iOS 模拟器上的 xcodebuild test。设置沙箱密钥时 swift test 另跑沙箱用例。`2.1.1` 于 2026-10-13 在运行 38347556835 中全部通过，`2.2.0` 于 2026-10-13 在运行 38397557283 中通过，`2.3.0` 于 2026-10-14 在运行 38549911436 中全部通过，`2.4.0` 于 2026-12-31 在运行 52940506724 中全部通过，构建机为 macos-15，Xcode 16.4 |
-| 压缩 | 整段评测的 gzip 由 NSURLSession 自动协商与解压。边录边传的 permessage-deflate 由 NSURLSessionWebSocketTask 自行提出，出处为 Apple 开发者论坛 https://developer.apple.com/forums/thread/775190 里 Apple 技术支持工程师 2025 年 2 月的答复与抓包，URLSession 的握手带 `Sec-WebSocket-Extensions: permessage-deflate`，系统按压缩上下文解压，应用另设这个请求头时系统不再改写，另见 https://developer.apple.com/forums/thread/654362 。2026-10-13 用同样的握手请求实测平台，1 次平台调用：平台回 `Sec-WebSocket-Extensions: permessage-deflate`，接受压缩的参数帧，音频帧与结束帧，289756 字节的终评帧压缩为 14586 字节，分两帧发送，首帧 8192 字节带 RSV1，续帧不带，沿用压缩上下文。`timing_server.py` 按同样的方式发送终评帧，Linux 上用 Node.js 的 ws 客户端核对过。系统自身的协商与解压由 macOS 上的 `TimingAndCompressionTests` 核对，2026-10-13 在运行 38347556835 中通过，URLSessionWebSocketTask 自行协商 permessage-deflate。沙箱段落用例在 macOS 上尚未运行 |
-| 真机 | 录音，回放，系统打断与音频路由切换尚未在真机验证，构建机上的测试不录音，`2.1.1` 的边录边传同样尚未在真机验证 |
+还没有验证的部分：
+
+1. 真机上的录音，回放，电话等系统打断，音频路由切换，以及录音时边录边传。构建机没有麦克风，测试用 feed 与音频文件送入音频。
+2. iOS 17 及更早的系统。
+3. 语音合成与报告查询连接真实平台，两个客户端只对模拟平台测试过。
 
 ## 常见问题
 
@@ -995,6 +996,7 @@ Linux 上的结果截至 2026-12-31，对应 `2.4.0`，沙箱用例截至 2026-1
 2. 日志中有 `no listener for the final callback` 一行。开始评测时没有传入 block，代理也没有设置或已经释放。`delegate` 是弱引用，代理对象要由应用持有。
 3. 日志中有 `KYTestEngine released` 一行。应用自己创建的引擎在评测途中释放，改用 `[KYTestEngine sharedInstance]`，或者由页面持有引擎。
 4. 在 `stopEngine` 之后调用过 `cancelEngine`，`deleteEngine` 或 `initEngine`。取消的评测不再回调。
+5. 只设置了 `onScoreFailBlock`，`finishBlock` 与 `onStartFailBlock` 都传了 nil。没有录音权限时 errId 为 60004，引擎正忙时为 60008，这两种情形评测没有开始，不回调 `onScoreFailBlock`，日志里只有一行警告。`finishBlock` 与 `onStartFailBlock` 至少要传入一个。
 
 ### 停止录音之后等待时间长
 

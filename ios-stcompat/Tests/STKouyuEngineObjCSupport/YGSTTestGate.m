@@ -431,3 +431,88 @@ static BOOL YGSTGateIsFinal(const unsigned char *payload, NSUInteger n) {
 }
 
 @end
+
+@implementation YGSTStalledServer {
+    NSCondition *_cond; // guards _taken and _closed
+    int _listenFd;
+    BOOL _closed;
+    NSMutableArray<NSNumber *> *_taken;
+    NSString *_baseURL;
+}
+
++ (instancetype)serverWithError:(NSString **)error {
+    YGSTStalledServer *server = [[YGSTStalledServer alloc] init];
+    struct sockaddr_in a;
+    socklen_t len = (socklen_t)sizeof a;
+    int small = 4096; // connections inherit it: the system takes only this much for a server that does not read
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    memset(&a, 0, sizeof a);
+    a.sin_len = (uint8_t)sizeof a;
+    a.sin_family = AF_INET;
+    a.sin_port = htons(0);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (fd < 0 || setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, (socklen_t)sizeof small) != 0 ||
+        bind(fd, (const struct sockaddr *)&a, (socklen_t)sizeof a) != 0 || listen(fd, 16) != 0 ||
+        getsockname(fd, (struct sockaddr *)&a, &len) != 0) {
+        if (fd >= 0) close(fd);
+        if (error) *error = @"stalled server: socket, SO_RCVBUF, bind, listen or getsockname";
+        return nil;
+    }
+    server->_cond = [[NSCondition alloc] init];
+    server->_listenFd = fd;
+    server->_taken = [NSMutableArray array];
+    server->_baseURL = [NSString stringWithFormat:@"http://127.0.0.1:%u", (unsigned)ntohs(a.sin_port)];
+    dispatch_async(dispatch_queue_create("com.shengzhiai.yugu.test.stalled", DISPATCH_QUEUE_SERIAL), ^{
+        [server acceptLoop];
+    });
+    return server;
+}
+
+- (NSString *)baseURL {
+    return _baseURL;
+}
+
+- (NSUInteger)connections {
+    NSUInteger n;
+    [_cond lock];
+    n = _taken.count;
+    [_cond unlock];
+    return n;
+}
+
+- (void)close {
+    [_cond lock];
+    _closed = YES;
+    [_cond unlock];
+}
+
+/// Accepts until the server closes, then ends what it took; polls so that it notices within 100 ms.
+- (void)acceptLoop {
+    unsigned char head[1024];
+    for (;;) {
+        struct pollfd p;
+        BOOL closed;
+        int c;
+        [_cond lock];
+        closed = _closed;
+        [_cond unlock];
+        if (closed) break;
+        p.fd = _listenFd;
+        p.events = POLLIN;
+        p.revents = 0;
+        if (poll(&p, 1, 100) <= 0) continue;
+        c = accept(_listenFd, NULL, NULL);
+        if (c < 0) continue;
+        YGSTGateNoSigPipe(c);
+        [_cond lock];
+        [_taken addObject:@(c)];
+        [_cond unlock];
+        (void)recv(c, head, sizeof head, 0);
+    }
+    close(_listenFd);
+    [_cond lock];
+    for (NSNumber *c in _taken) close(c.intValue);
+    [_cond unlock];
+}
+
+@end

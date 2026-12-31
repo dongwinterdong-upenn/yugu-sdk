@@ -32,4 +32,16 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)close;
 @end
 
+/// 2.4.0: a platform behind a network that stalls. Takes every connection and the first bytes of its
+/// request, then neither reads on nor answers nor closes, so an upload stops in the middle.
+@interface YGSTStalledServer : NSObject
+/// Listens on 127.0.0.1.
++ (nullable instancetype)serverWithError:(NSString *_Nullable *_Nullable)error;
+@property (nonatomic, readonly, copy) NSString *baseURL;
+/// Connections taken so far.
+@property (nonatomic, readonly) NSUInteger connections;
+/// Stops listening and ends every connection. Idempotent.
+- (void)close;
+@end
+
 NS_ASSUME_NONNULL_END

@@ -3224,6 +3224,77 @@ NSString *YGSTCheckNextStartFromTheFailure(NSString *baseURL, NSString *specDir,
     return nil;
 }
 
+NSString *YGSTCheckStalledUpload(NSTimeInterval timeout) {
+    NSString *error = nil;
+    YGSTStalledServer *server = [YGSTStalledServer serverWithError:&error];
+    NSMutableData *pcm = [NSMutableData dataWithLength:200 * 32000]; // more than the system buffers for a connection
+    YGSTHeardFail *h = [[YGSTHeardFail alloc] init];
+    YGSTHeard *next = [[YGSTHeard alloc] init];
+    KYTestEngine *engine = [[KYTestEngine alloc] init];
+    KYStartEngineConfig *config = [[KYStartEngineConfig alloc] init];
+    KYTestConfig *test = YGSTPipeStream(@"sent.eval.cn", NO);
+    YGSTLineCapture *capture;
+    NSString *tokenId;
+    NSUInteger connections;
+    __block BOOL ready = NO;
+    NSDate *stopped;
+    NSTimeInterval took;
+    EXPECT(server, error);
+    config.appKey = @"mock-app-key";
+    config.secretKey = @"mock-secret-key";
+    config.server = server.baseURL;
+    config.serverTimeout = 1;
+    config.connectTimeout = 2; // the timeout of one request is the larger one
+    [engine initEngine:KY_CloudEngine
+        startEngineConfig:config
+              finishBlock:^(BOOL isSuccess, NSString *str) {
+                  (void)str;
+                  ready = isSuccess;
+              }];
+    YGSTSpin(^BOOL {
+        return ready;
+    },
+             timeout);
+    YuguCompat.streamUpload = NO; // the whole recording goes up after stopEngine
+    capture = YGSTCaptureLines();
+    test.onScoreFailBlock = YGSTHearFail(h);
+    test.recordPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"yugu-record"];
+    tokenId = YGSTHearStart(engine, test, YES, h);
+    YGSTPipeFeedAll(engine, pcm, 0, pcm.length);
+    [engine stopEngine];
+    stopped = [NSDate date];
+    YGSTSpin(^BOOL {
+        return h.ended;
+    },
+             timeout);
+    took = -[stopped timeIntervalSinceNow];
+    YGSTSettle(0.3);
+    connections = server.connections;
+    // the engine is free again
+    [engine startEngineWithTestConfig:YGSTPipeStream(@"sent.eval.cn", NO) result:nil finishBlock:YGSTHearFinish(next)];
+    YGSTSpin(^BOOL {
+        return next.lines.count > 0;
+    },
+             timeout);
+    [engine deleteEngine];
+    YuguCompat.streamUpload = YES;
+    YGSTCaptureEnd();
+    [server close];
+    NSLog(@"stalled upload: %@ after %.1f s, %lu connection(s)", h.lines.lastObject, took, (unsigned long)connections);
+    EXPECT(([YGSTAfterRecordEnd(h).lastObject hasPrefix:@"onScoreFailBlock errId=20009 "]),
+           YGSTPipeContext(@"no failure of the upload", h.lines, nil, capture));
+    EXPECT(([h.lines.lastObject containsString:tokenId] && [h.lines.lastObject containsString:@"(attempts 3)"]),
+           YGSTPipeContext(@"not three attempts of this evaluation", h.lines, nil, capture));
+    EXPECT(YGSTAfterRecordEnd(h).count == 1, YGSTPipeContext(@"called back more than once", h.lines, nil, capture));
+    EXPECT(connections == 3, YGSTPipeContext([NSString stringWithFormat:@"%lu connections", (unsigned long)connections], h.lines,
+                                             nil, capture));
+    // three timeouts of 2 s and the two waits between them
+    EXPECT(took >= 6 && took < 20, YGSTPipeContext([NSString stringWithFormat:@"took %.1f s", took], h.lines, nil, capture));
+    EXPECT([next.lines.firstObject hasPrefix:@"finishBlock YES "],
+           YGSTPipeContext(@"the engine stayed busy", next.lines, nil, capture));
+    return nil;
+}
+
 NSString *YGSTCheckFailureAmongPending(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
     NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
     NSString *error = @"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 mock upstream error (attempts 3)";
@@ -3477,15 +3548,15 @@ static NSMutableArray<NSString *> *YGSTShown(void) {
 // The Objective-C code of README.md, 生命周期示例 and 评测失败的回调, word for word, as an app would paste it.
 // EvaluationEndingTests.testReadmeCodeIsTheCompiledCode compares the two.
 
-static NSString *MessageOf(NSInteger errId, NSString *error) {
+static NSString *MessageOf(NSInteger errId) {
     switch (errId) {
         case 20009:
             return @"网络或服务暂时不可用，请稍后再试";
         case 60002:
         case 60005:
             return @"录音太短，请重新录音";
-        case 40902: // 额度用完或套餐到期，平台给出的说明可以直接显示
-            return error;
+        case 40902: // 额度用完或套餐到期，error 写明原因，只写进日志
+            return @"暂时无法评测，请联系老师";
         default:
             return [NSString stringWithFormat:@"评测失败，请再试一次，错误码 %ld", (long)errId];
     }
@@ -3513,13 +3584,14 @@ static NSString *MessageOf(NSInteger errId, NSString *error) {
     test.refText = refText;
     test.duration = 15000;
     test.onScoreFailBlock = ^(NSInteger errId, NSString *error, NSString *json) {
-        NSLog(@"评测失败 %@", json);
-        [weakSelf showMessage:MessageOf(errId, error)]; // 见“评测失败的回调”一节
+        NSLog(@"评测失败 %ld %@", (long)errId, error);
+        [weakSelf showMessage:MessageOf(errId)]; // 见“评测失败的回调”一节
     };
     [[KYTestEngine sharedInstance] startEngineWithTestConfig:test
         onStartBlock:nil
         onStartFailBlock:^(NSString *failReason) {
-            // 没有录音权限，上一题还没有返回结果等
+            NSLog(@"没有开始录音 %@", failReason);
+            [weakSelf showMessage:@"录音没有开始，请检查录音权限后再试"];
         }
         onPauseBlock:nil
         onTickBlock:nil
@@ -3560,7 +3632,8 @@ static NSString *MessageOf(NSInteger errId, NSString *error) {
 }
 
 - (void)kyTestEngineDidScoreFail:(NSInteger)errId error:(NSString *)error json:(NSString *)json {
-    [self showMessage:MessageOf(errId, error)];
+    NSLog(@"评测失败 %ld %@", (long)errId, error);
+    [self showMessage:MessageOf(errId)];
 }
 
 @end
@@ -3573,7 +3646,7 @@ NSString *YGSTCheckReadmePages(NSString *baseURL, NSString *specDir, NSTimeInter
         @[ @[], @(pcm.length), @"result" ],
         @[ @[ @"ws-error:50200", @"ws-error:50200", @"ws-error:50200" ], @(pcm.length), @"网络或服务暂时不可用，请稍后再试" ],
         @[ @[], @8000, @"录音太短，请重新录音" ],
-        @[ @[ [@"ws-error:40902:message=" stringByAppendingString:quota] ], @(pcm.length), quota ],
+        @[ @[ [@"ws-error:40902:message=" stringByAppendingString:quota] ], @(pcm.length), @"暂时无法评测，请联系老师" ],
         @[ @[ @"ws-error:40001" ], @(pcm.length), @"评测失败，请再试一次，错误码 40001" ],
     ];
     KYTestEngine *engine = [KYTestEngine sharedInstance];
