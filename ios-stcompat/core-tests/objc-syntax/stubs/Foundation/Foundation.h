@@ -146,6 +146,7 @@ enum {
 typedef NS_OPTIONS(NSUInteger, NSStringCompareOptions) {
     NSCaseInsensitiveSearch = 1,
     NSLiteralSearch = 2,
+    NSRegularExpressionSearch = 1024,
 };
 
 @interface NSString : NSObject <NSCopying, NSMutableCopying>
@@ -173,6 +174,11 @@ typedef NS_OPTIONS(NSUInteger, NSStringCompareOptions) {
 - (BOOL)hasSuffix:(NSString *)str;
 - (BOOL)containsString:(NSString *)str;
 - (NSString *)substringToIndex:(NSUInteger)to;
+- (NSString *)stringByReplacingOccurrencesOfString:(NSString *)target withString:(NSString *)replacement;
+- (NSString *)stringByReplacingOccurrencesOfString:(NSString *)target
+                                        withString:(NSString *)replacement
+                                           options:(NSStringCompareOptions)options
+                                             range:(NSRange)searchRange;
 - (NSRange)rangeOfString:(NSString *)searchString options:(NSStringCompareOptions)mask range:(NSRange)rangeOfReceiverToSearch;
 - (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)searchSet;
 @property (readonly) double doubleValue;
@@ -183,6 +189,7 @@ typedef NS_OPTIONS(NSUInteger, NSStringCompareOptions) {
 
 @interface NSMutableString : NSString
 - (void)appendString:(NSString *)aString;
+- (void)appendFormat:(NSString *)format, ... NS_FORMAT_FUNCTION(1, 2);
 @end
 
 @interface NSCharacterSet : NSObject <NSCopying>
@@ -237,10 +244,13 @@ typedef NS_OPTIONS(NSUInteger, NSStringCompareOptions) {
 - (NSUInteger)indexOfObjectIdenticalTo:(ObjectType)anObject;
 - (NSArray<ObjectType> *)subarrayWithRange:(NSRange)range;
 - (BOOL)isEqualToArray:(NSArray<ObjectType> *)otherArray;
+- (NSArray<ObjectType> *)arrayByAddingObjectsFromArray:(NSArray<ObjectType> *)otherArray;
+- (NSString *)componentsJoinedByString:(NSString *)separator;
 @end
 
 @interface NSMutableArray<ObjectType> : NSArray <ObjectType>
 - (void)addObject:(ObjectType)anObject;
+- (void)addObjectsFromArray:(NSArray<ObjectType> *)otherArray;
 - (void)removeObjectIdenticalTo:(ObjectType)anObject;
 - (void)removeAllObjects;
 @end
@@ -294,11 +304,13 @@ typedef NS_OPTIONS(NSUInteger, NSDataWritingOptions) {
 + (instancetype)dataWithContentsOfFile:(NSString *)path;
 + (instancetype)dataWithContentsOfURL:(NSURL *)url options:(NSDataReadingOptions)readOptionsMask error:(NSError **)errorPtr;
 - (BOOL)writeToFile:(NSString *)path options:(NSDataWritingOptions)writeOptionsMask error:(NSError **)errorPtr;
+- (BOOL)writeToFile:(NSString *)path atomically:(BOOL)useAuxiliaryFile;
 - (NSData *)subdataWithRange:(NSRange)range;
 @end
 
 @interface NSMutableData : NSData
 + (instancetype)dataWithCapacity:(NSUInteger)aNumItems;
++ (instancetype)dataWithLength:(NSUInteger)length;
 @property (readonly) void *mutableBytes NS_RETURNS_INNER_POINTER;
 @property NSUInteger length;
 - (void)appendBytes:(const void *)bytes length:(NSUInteger)length;

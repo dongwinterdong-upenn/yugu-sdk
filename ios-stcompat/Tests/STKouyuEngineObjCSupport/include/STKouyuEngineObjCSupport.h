@@ -126,4 +126,11 @@ FOUNDATION_EXPORT NSString *_Nullable YGSTCheckPipelineFileSessions(NSString *ba
 /// waiting, or when the time runs out, is a result with isFinal NO and the AI summary and suggestions.
 FOUNDATION_EXPORT NSString *_Nullable YGSTCheckReportPartial(NSString *baseURL, NSTimeInterval timeout);
 
+/// Every way an evaluation can end (results, failures of the platform and of the audio, refused starts)
+/// for an app that sets the blocks and the delegate of the Shengtong interface only: each callback with
+/// its argument in order, and the WARN and ERROR lines, are those of 2.3.0, on the main thread, one final
+/// callback per route. Returns every difference.
+FOUNDATION_EXPORT NSString *_Nullable YGSTCheckEndingsWithPlainCallbacks(NSString *baseURL, NSString *specDir,
+                                                                         NSTimeInterval timeout);
+
 NS_ASSUME_NONNULL_END

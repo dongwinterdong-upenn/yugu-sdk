@@ -2644,3 +2644,369 @@ NSString *YGSTCheckReportPartial(NSString *baseURL, NSTimeInterval timeout) {
     YGSTMockCall(baseURL, @"POST", @"/__ctl/reset", nil, timeout);
     return failure;
 }
+
+// ------------------------------------------------------------------ how evaluations end (2.4.0)
+
+typedef NS_ENUM(NSInteger, YGSTEndingKind) {
+    YGSTEndingStream = 0, // isStream: audio is fed, then stopEngine
+    YGSTEndingFile,       // audioPath
+    YGSTEndingRefused,    // the start itself is answered with the failure
+    YGSTEndingBusy,       // the start meets an evaluation that records
+};
+
+/// One way an evaluation of KYTestEngine ends, with what 2.3.0 calls back and logs for it.
+@interface YGSTEnding : NSObject
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic) YGSTEndingKind kind;
+@property (nonatomic, strong) KYTestConfig *test;        // nil: the start gets no testConfig
+@property (nonatomic, copy) NSArray<NSString *> *faults; // of the mock platform, one per handshake or request
+@property (nonatomic) NSUInteger feed;                   // YGSTEndingStream: bytes fed before stopEngine
+@property (nonatomic) BOOL withoutInit;                  // initEngine was not called
+@property (nonatomic) NSInteger errId;                   // 0: a result
+@property (nonatomic, copy) NSString *error;             // the text of "error"
+@property (nonatomic, copy) NSArray<NSString *> *log;    // WARN and ERROR lines, nil: not compared
+@end
+
+@implementation YGSTEnding
+@end
+
+static YGSTEnding *YGSTEndingOf(NSString *name, YGSTEndingKind kind, KYTestConfig *test, NSArray<NSString *> *faults,
+                                NSInteger errId, NSString *error, NSArray<NSString *> *log) {
+    YGSTEnding *e = [[YGSTEnding alloc] init];
+    e.name = name;
+    e.kind = kind;
+    e.test = test;
+    e.faults = faults;
+    e.errId = errId;
+    e.error = error;
+    e.log = log;
+    return e;
+}
+
+static KYTestConfig *YGSTEndingFileConfig(NSString *path) {
+    KYTestConfig *test = YGSTPipeStream(@"sent.eval.cn", NO);
+    test.isStream = NO;
+    test.audioPath = path;
+    return test;
+}
+
+/// Every ending. The audio files of the list and the recordings are written to dir; allAudio: the bytes
+/// of a whole recording.
+static NSArray<YGSTEnding *> *YGSTEndings(NSString *specDir, NSString *dir, NSUInteger allAudio) {
+    NSString *temporary = @"网络或服务端临时故障，可重评，autoRetry 默认重评此码: ";
+    NSString *realtime = [temporary stringByAppendingString:@"code=50200 mock upstream error (attempts 3)"];
+    NSString *upload = [temporary stringByAppendingString:@"HTTP 503 code=50000 mock fault 503 (attempts 3)"];
+    NSString *quota = @"套餐额度和账户余额均不足";
+    NSString *zhShort = [specDir stringByAppendingPathComponent:@"fixtures/audio/zh_short.wav"];
+    NSString *missing = [dir stringByAppendingPathComponent:@"missing.wav"];
+    NSString *empty = [dir stringByAppendingPathComponent:@"empty.wav"];
+    NSString *shortFile = [dir stringByAppendingPathComponent:@"short.pcm"];
+    NSString *longFile = [dir stringByAppendingPathComponent:@"long.pcm"];
+    NSArray<NSString *> *busy = @[ @"ws-error:50200", @"ws-error:50200", @"ws-error:50200" ];
+    NSArray<NSString *> *down = @[ @"status:503", @"status:503", @"status:503" ];
+    NSString *reconnect1 = @"1 session <tokenId>: realtime reconnect 1/2 in <n> ms: mock upstream error";
+    NSString *reconnect2 = @"1 session <tokenId>: realtime reconnect 2/2 in <n> ms: mock upstream error";
+    NSString *realtimeFailed =
+        [@"1 session <tokenId>: realtime evaluation failed after 3 connection(s): errId 20009 " stringByAppendingString:realtime];
+    NSString *uploadFailed = [@"1 evaluation failed after 3 attempt(s): errId 20009 " stringByAppendingString:upload];
+    KYTestConfig *stream = YGSTPipeStream(@"sent.eval.cn", NO);
+    KYTestConfig *withProgress = YGSTPipeStream(@"sent.eval.cn", YES);
+    KYTestConfig *unsupported = YGSTPipeStream(@"open.eval", NO);
+    KYTestConfig *noText = YGSTPipeStream(@"sent.eval.cn", NO);
+    KYTestConfig *autoRetry = YGSTEndingFileConfig(zhShort);
+    NSArray<YGSTEnding *> *all;
+    noText.refText = @"";
+    autoRetry.autoRetry = YES; // played with YuguCompat.maxRetries 0: three submissions of one attempt
+    [[NSData data] writeToFile:empty atomically:YES];
+    [[NSMutableData dataWithLength:16000] writeToFile:shortFile atomically:YES];
+    [[NSMutableData dataWithLength:32000 * 301] writeToFile:longFile atomically:YES];
+    all = @[
+        // results
+        YGSTEndingOf(@"result", YGSTEndingStream, stream, @[], 0, nil, @[]),
+        YGSTEndingOf(@"result after progress", YGSTEndingStream, withProgress, @[], 0, nil, @[]),
+        YGSTEndingOf(@"result after two failures", YGSTEndingStream, stream, @[ @"ws-error:50200", @"ws-error:50200" ], 0, nil,
+                     @[ reconnect1, reconnect2 ]),
+        YGSTEndingOf(@"result of a file", YGSTEndingFile, YGSTEndingFileConfig(zhShort), @[], 0, nil, @[]),
+        // the platform fails
+        YGSTEndingOf(@"realtime 50200 three times", YGSTEndingStream, stream, busy, 20009, realtime,
+                     @[ reconnect1, reconnect2, realtimeFailed ]),
+        YGSTEndingOf(@"progress, then 50200 three times", YGSTEndingStream, withProgress, busy, 20009, realtime,
+                     @[ reconnect1, reconnect2, realtimeFailed ]),
+        YGSTEndingOf(@"realtime 40902", YGSTEndingStream, stream, @[ @"ws-error:40902" ], 40902, @"mock upstream error",
+                     @[ @"1 session <tokenId>: realtime evaluation failed after 1 connection(s): errId 40902 mock upstream error" ]),
+        YGSTEndingOf(@"connection refused, then upload 503 three times", YGSTEndingStream, stream,
+                     [@[ @"ws-refuse" ] arrayByAddingObjectsFromArray:down], 20009, upload, nil),
+        YGSTEndingOf(@"upload 503 three times", YGSTEndingFile, YGSTEndingFileConfig(zhShort), down, 20009, upload, @[
+            @"1 retry 1/2 in <n> ms: HTTP 503 code=50000", @"1 retry 2/2 in <n> ms: HTTP 503 code=50000", uploadFailed
+        ]),
+        YGSTEndingOf(@"autoRetry used up", YGSTEndingFile, autoRetry, down, 20009, upload, @[
+            @"1 autoRetry 1/2 in <n> ms: errId 20009", @"1 autoRetry 2/2 in <n> ms: errId 20009", uploadFailed
+        ]),
+        YGSTEndingOf(@"upload 40902", YGSTEndingFile, YGSTEndingFileConfig(zhShort),
+                     @[ [@"status:409:code=40902:message=" stringByAppendingString:quota] ], 40902, quota,
+                     @[ [@"1 evaluation failed after 1 attempt(s): errId 40902 " stringByAppendingString:quota] ]),
+        // the audio cannot be evaluated
+        YGSTEndingOf(@"recording too short", YGSTEndingStream, stream, @[], 60005, @"音频短于 1 秒", @[]),
+        YGSTEndingOf(@"empty recording", YGSTEndingStream, stream, @[], 60002, @"音频为空", @[]),
+        YGSTEndingOf(@"file missing", YGSTEndingFile, YGSTEndingFileConfig(missing), @[], 60001,
+                     @"音频文件不存在或不可读: <dir>/missing.wav", @[ @"1 audio file <dir>/missing.wav: <reason>" ]),
+        YGSTEndingOf(@"file empty", YGSTEndingFile, YGSTEndingFileConfig(empty), @[], 60002, @"音频为空", @[]),
+        YGSTEndingOf(@"file too short", YGSTEndingFile, YGSTEndingFileConfig(shortFile), @[], 60005, @"音频短于 1 秒", @[]),
+        YGSTEndingOf(@"file too long", YGSTEndingFile, YGSTEndingFileConfig(longFile), @[], 60009,
+                     @"音频大于 50 MB 或长于 300 秒", @[]),
+        // refused starts
+        YGSTEndingOf(@"not initialized", YGSTEndingRefused, stream, @[], 60007, @"引擎未初始化",
+                     @[ @"1 session <tokenId> not started: errId 60007, engine is not initialized" ]),
+        YGSTEndingOf(@"unsupported coreType", YGSTEndingRefused, unsupported, @[], 60003, @"不支持的评测内核：open.eval",
+                     @[ @"1 session <tokenId> not started: errId 60003, 不支持的评测内核：open.eval" ]),
+        YGSTEndingOf(@"no testConfig", YGSTEndingRefused, nil, @[], 60003, @"不支持的评测内核：未指定",
+                     @[ @"1 session <tokenId> not started: errId 60003, 不支持的评测内核：未指定 (testConfig is nil)" ]),
+        YGSTEndingOf(@"refText empty", YGSTEndingRefused, noText, @[], 60006, @"refText 为空",
+                     @[ @"1 session <tokenId> not started: errId 60006, refText is empty" ]),
+        YGSTEndingOf(@"engine busy", YGSTEndingBusy, stream, @[], 60008, @"引擎正忙，上一次评测未结束", @[
+            @"1 start rejected: session <other> has not finished",
+            @"1 session <tokenId> not started: errId 60008, engine is busy"
+        ]),
+    ];
+    for (YGSTEnding *e in all) {
+        e.test.recordPath = dir;
+        e.withoutInit = e.errId == 60007;
+        e.feed = [e.name isEqualToString:@"empty recording"] ? 0 : e.errId == 60005 ? 16000 : allAudio;
+    }
+    return all;
+}
+
+/// What an app hears of one evaluation, one line per callback in the order of the main queue: the name of
+/// the callback and its argument, a result JSON as "result". Reading progress is counted, not listed: how
+/// much of it comes before the end depends on the connection.
+@interface YGSTHeard : NSObject <KYTestEngineDelegate>
+@property (nonatomic, strong) NSMutableArray<NSString *> *lines;
+@property (nonatomic) NSUInteger progress;
+@property (nonatomic) BOOL ended; // the result, the failure or the refused start was called back
+@end
+
+@implementation YGSTHeard
+- (instancetype)init {
+    if ((self = [super init])) _lines = [NSMutableArray array];
+    return self;
+}
+- (void)hear:(NSString *)line {
+    [self.lines addObject:[NSThread isMainThread] ? line : [line stringByAppendingString:@" off the main thread"]];
+}
+- (void)hearJSON:(NSString *)json through:(NSString *)callback {
+    NSDictionary *j = YGSTParse(json.UTF8String ?: "");
+    if ([j[@"eof"] isEqual:@0]) {
+        self.progress++;
+        if (self.ended) [self hear:[callback stringByAppendingString:@" progress after the end"]];
+        return;
+    }
+    [self hear:[NSString stringWithFormat:@"%@ %@", callback, [j[@"recordId"] hasPrefix:@"eval_"] ? @"result" : json]];
+    self.ended = YES;
+}
+- (void)kyTestEngineDidRecordStart {
+    [self hear:@"kyTestEngineDidRecordStart"];
+}
+- (void)kyTestEngineDidRecordStartFail:(NSString *)str {
+    [self hear:[@"kyTestEngineDidRecordStartFail: " stringByAppendingString:str]];
+}
+- (void)kyTestEngineDidRecordEnd {
+    [self hear:@"kyTestEngineDidRecordEnd"];
+}
+- (void)kyTestEngineDidRecordFeedFail:(NSString *)str {
+    [self hear:[@"kyTestEngineDidRecordFeedFail: " stringByAppendingString:str]];
+}
+- (void)kyTestEngineDidRecordWriteAudioResult:(BOOL)result {
+    [self hear:result ? @"kyTestEngineDidRecordWriteAudioResult: YES" : @"kyTestEngineDidRecordWriteAudioResult: NO"];
+}
+- (void)kyTestEngineDidScore:(NSString *)str {
+    [self hearJSON:str through:@"kyTestEngineDidScore:"];
+}
+@end
+
+static void (^YGSTHearFinish(YGSTHeard *h))(BOOL, NSString *) {
+    return ^(BOOL isSuccess, NSString *str) {
+        [h hear:[(isSuccess ? @"finishBlock YES " : @"finishBlock NO ") stringByAppendingString:str ?: @"nil"]];
+        if (!isSuccess) h.ended = YES;
+    };
+}
+
+/// Starts test with the step-by-step method (steps) or the result block method, every block heard by h.
+static NSString *YGSTHearStart(KYTestEngine *engine, KYTestConfig *test, BOOL steps, YGSTHeard *h) {
+    if (!steps) {
+        return [engine startEngineWithTestConfig:test
+                                          result:^(NSString *testResult) {
+                                              [h hearJSON:testResult through:@"testResultBlock"];
+                                          }
+                                     finishBlock:YGSTHearFinish(h)];
+    }
+    return [engine startEngineWithTestConfig:test
+        onStartBlock:^{
+            [h hear:@"onStartBlock"];
+        }
+        onStartFailBlock:^(NSString *failReason) {
+            [h hear:[@"onStartFailBlock " stringByAppendingString:failReason]];
+        }
+        onPauseBlock:^{
+            [h hear:@"onPauseBlock"];
+        }
+        onTickBlock:nil
+        onRecordingBlock:nil
+        onRecordEndBlock:^{
+            [h hear:@"onRecordEndBlock"];
+        }
+        onScoreBlock:^(NSString *result) {
+            [h hearJSON:result through:@"onScoreBlock"];
+        }
+        finishBlock:YGSTHearFinish(h)];
+}
+
+/// What 2.3.0 calls back for e, in order, then its WARN and ERROR lines.
+static NSArray<NSString *> *YGSTExpectedOf(YGSTEnding *e, BOOL steps) {
+    NSMutableArray<NSString *> *x = [NSMutableArray array];
+    NSString *json = @"result";
+    if (e.errId) {
+        json = [NSString stringWithFormat:@"{\"tokenId\":\"<tokenId>\",\"errId\":%ld,\"error\":\"%@\",\"eof\":1,"
+                                          @"\"applicationId\":\"%@\"}",
+                                          (long)e.errId, e.error, e.withoutInit ? @"" : @"mock-app-key"];
+    }
+    if (e.kind == YGSTEndingRefused || e.kind == YGSTEndingBusy) {
+        [x addObject:[@"finishBlock NO " stringByAppendingString:json]];
+    } else {
+        [x addObject:@"finishBlock YES <tokenId>"];
+    }
+    if (e.kind == YGSTEndingStream) {
+        if (steps) [x addObject:@"onStartBlock"];
+        [x addObject:@"kyTestEngineDidRecordStart"];
+        if (steps) [x addObject:@"onRecordEndBlock"];
+        [x addObject:@"kyTestEngineDidRecordEnd"];
+        [x addObject:@"kyTestEngineDidRecordWriteAudioResult: YES"];
+    }
+    if (e.kind == YGSTEndingBusy) {
+        if (steps) [x addObject:@"onStartFailBlock engine is busy"];
+    } else {
+        [x addObject:[(steps ? @"onScoreBlock " : @"testResultBlock ") stringByAppendingString:json]];
+        [x addObject:[@"kyTestEngineDidScore: " stringByAppendingString:json]];
+    }
+    for (NSString *line in e.log) [x addObject:[@"log " stringByAppendingString:line]];
+    return x;
+}
+
+static NSString *YGSTReplaceAll(NSString *s, NSString *pattern, NSString *with) {
+    return [s stringByReplacingOccurrencesOfString:pattern
+                                        withString:with
+                                           options:NSRegularExpressionSearch
+                                             range:NSMakeRange(0, s.length)];
+}
+
+/// Plays e against the mock platform. Returns what h heard, in order, then the WARN and ERROR lines of the
+/// SDK, with <tokenId>, <other> (the evaluation the start met), <dir>, <n> and <reason> for what differs from
+/// run to run.
+static NSArray<NSString *> *YGSTPlay(YGSTEnding *e, BOOL steps, YGSTHeard *h, NSString *base, NSData *pcm, NSString *dir,
+                                     NSTimeInterval timeout) {
+    YGSTLineCapture *capture = YGSTCaptureLines();
+    NSMutableArray<NSDictionary *> *faults = [NSMutableArray array];
+    NSMutableArray<NSString *> *heard = [NSMutableArray array];
+    NSMutableArray<NSString *> *out = [NSMutableArray array];
+    NSString *tokenId, *other = nil;
+    KYTestEngine *engine;
+    __block BOOL turned = NO;
+    for (NSString *f in e.faults) [faults addObject:@{@"match" : @"/sent.eval.cn", @"fault" : f}];
+    YGSTMockCall(base, @"POST", @"/__mock/reset", nil, timeout);
+    YGSTMockCall(base, @"POST", @"/__mock/faults", @{@"faults" : faults}, timeout);
+    YuguCompat.maxRetries = e.test.autoRetry ? 0 : 2;
+    engine = e.withoutInit ? [[KYTestEngine alloc] init] : YGSTMockEngine(base, timeout);
+    if (e.kind == YGSTEndingBusy) {
+        __block BOOL recording = NO;
+        other = [engine startEngineWithTestConfig:YGSTPipeStream(@"sent.eval.cn", NO)
+                                           result:nil
+                                      finishBlock:^(BOOL isSuccess, NSString *str) {
+                                          (void)str;
+                                          recording = isSuccess;
+                                      }];
+        YGSTSpin(^BOOL {
+            return recording;
+        },
+                 timeout);
+    }
+    engine.delegate = h;
+    tokenId = YGSTHearStart(engine, e.test, steps, h);
+    if (e.kind == YGSTEndingStream) {
+        if (e.feed) YGSTPipeFeedAll(engine, pcm, 0, e.feed);
+        if (e.test.realtime_feedback) {
+            YGSTSpin(^BOOL {
+                return h.progress > 0;
+            },
+                     timeout);
+        }
+        [engine stopEngine];
+    }
+    YGSTSpin(^BOOL {
+        return h.ended;
+    },
+             timeout);
+    // the engine queue is through with the evaluation: what it still had for the main queue runs before turned
+    [engine getEngineStatus];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        turned = YES;
+    });
+    YGSTSpin(^BOOL {
+        return turned;
+    },
+             timeout);
+    engine.delegate = nil;
+    [engine deleteEngine];
+    YuguCompat.maxRetries = 2;
+    YGSTCaptureEnd();
+    [heard addObjectsFromArray:h.lines];
+    if (e.log) {
+        @synchronized(capture) {
+            for (NSString *line in capture.lines) {
+                if ([line hasPrefix:@"0 "] || [line hasPrefix:@"1 "]) [heard addObject:[@"log " stringByAppendingString:line]];
+            }
+        }
+    }
+    for (NSString *line in heard) {
+        NSString *s = [line stringByReplacingOccurrencesOfString:tokenId ?: @"no tokenId" withString:@"<tokenId>"];
+        if (other) s = [s stringByReplacingOccurrencesOfString:other withString:@"<other>"];
+        s = [s stringByReplacingOccurrencesOfString:dir withString:@"<dir>"];
+        s = YGSTReplaceAll(s, @" in [0-9]+ ms: ", @" in <n> ms: ");
+        [out addObject:YGSTReplaceAll(s, @"(log 1 audio file [^:]+: ).*", @"$1<reason>")];
+    }
+    return out;
+}
+
+/// One paragraph per difference, so that one run shows them all.
+static void YGSTNoteDifference(NSMutableString *failures, NSString *what, NSArray<NSString *> *want, NSArray<NSString *> *got) {
+    if ([want isEqualToArray:got]) return;
+    [failures appendString:@"\n== "];
+    [failures appendString:what];
+    [failures appendString:@"\nexpected\n  "];
+    [failures appendString:[want componentsJoinedByString:@"\n  "]];
+    [failures appendString:@"\nheard\n  "];
+    [failures appendString:[got componentsJoinedByString:@"\n  "]];
+}
+
+/// A new empty directory for the files of one check.
+static NSString *YGSTNewDirectory(void) {
+    NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"yugu-" stringByAppendingString:[NSUUID UUID].UUIDString]];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+    return dir;
+}
+
+NSString *YGSTCheckEndingsWithPlainCallbacks(NSString *baseURL, NSString *specDir, NSTimeInterval timeout) {
+    NSString *dir = YGSTNewDirectory();
+    NSData *pcm = YGSTFixturePCM(specDir, @"zh_progress.wav");
+    NSMutableString *failures = [NSMutableString string];
+    EXPECT(pcm.length > 64000, @"fixture zh_progress.wav");
+    for (YGSTEnding *e in YGSTEndings(specDir, dir, pcm.length)) {
+        for (NSNumber *steps in @[ @YES, @NO ]) {
+            YGSTHeard *h = [[YGSTHeard alloc] init];
+            NSArray<NSString *> *got = YGSTPlay(e, steps.boolValue, h, baseURL, pcm, dir, timeout);
+            NSString *what = [e.name stringByAppendingString:steps.boolValue ? @", onScoreBlock" : @", testResultBlock"];
+            YGSTNoteDifference(failures, what, YGSTExpectedOf(e, steps.boolValue), got);
+            if ((h.progress > 0) != e.test.realtime_feedback) [failures appendFormat:@"\n== %@\n%lu progress callbacks", what, (unsigned long)h.progress];
+        }
+    }
+    [[NSFileManager defaultManager] removeItemAtPath:dir error:NULL];
+    return failures.length ? failures : nil;
+}

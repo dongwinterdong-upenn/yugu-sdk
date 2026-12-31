@@ -569,6 +569,23 @@ final class YuguClientsTests: XCTestCase {
     }
 }
 
+/// How evaluations end, for every kind of result, failure and refused start, against the mock platform.
+final class EvaluationEndingTests: XCTestCase {
+    private func mock() throws -> (String, String) {
+        let env = ProcessInfo.processInfo.environment
+        guard let base = env["YUGU_MOCK_BASE_URL"], let spec = env["YUGU_SPEC_DIR"] else {
+            throw XCTSkip("YUGU_MOCK_BASE_URL and YUGU_SPEC_DIR are not set")
+        }
+        return (base, spec)
+    }
+
+    /// An app that knows only the blocks and the delegate of the Shengtong interface hears what 2.3.0 called.
+    func testPlainCallbacksAreThoseOf230() throws {
+        let (base, spec) = try mock()
+        XCTAssertNil(YGSTCheckEndingsWithPlainCallbacks(base, spec, 30))
+    }
+}
+
 final class EngineBehaviourTests: XCTestCase, KYTestEngineDelegate {
     private var engine: KYTestEngine!
     private var scores: [String] = []
