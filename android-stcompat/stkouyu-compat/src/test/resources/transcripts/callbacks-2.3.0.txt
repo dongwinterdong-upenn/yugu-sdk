@@ -1,0 +1,318 @@
+== RESULT with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_pron":… <11314 characters, SHA-256 77c293d9630934c61d3534fe8861ea2cd23ba7970caad005a3e81263287c0d87>
+== RESULT with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_pr… <11318 characters, SHA-256 708af6f674ea9bf16540c4eb7cfdb0f48367a8295c35456b2160b7d0b576283a>
+== RESULT_AFTER_PROGRESS with OnRecorderListener
+onStart()
+onScore({"tokenId":"<tokenId>","recordId":"","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":0,"dtLastResponse":"<time>","result":{"kernel_version":"1.0.0","resource_version":"1.0.0","words":[{"charType":0,"scores":{"pronunciation":100,"skipped":0,"tone":100,"overall":100,"overall_pron":100},"word":"今","word_parts":[{"beginIndex":0,"charType":0,"endIndex":0,"part":"今"}]},{"charType":0,"scores":{"pronunciation":100,"skipped":0,"tone":100,"overall":100,"overall_pron":100},"word":"天","word_parts":[{"beginIndex":0,"charType":0,"endIndex":0,"part":"天"}]}],"bytes":32000,"re… <906 characters, SHA-256 fd2d5eb702eebee93b2b7da26a59a5201f5b37d2b7ad93e8fb8ce0d4ff168b10>
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_pron":… <11314 characters, SHA-256 77c293d9630934c61d3534fe8861ea2cd23ba7970caad005a3e81263287c0d87>
+== RESULT_AFTER_PROGRESS with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_pr… <11318 characters, SHA-256 708af6f674ea9bf16540c4eb7cfdb0f48367a8295c35456b2160b7d0b576283a>
+== RESULT_AFTER_TWO_FAILURES with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_pron":… <11314 characters, SHA-256 77c293d9630934c61d3534fe8861ea2cd23ba7970caad005a3e81263287c0d87>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+== RESULT_AFTER_TWO_FAILURES with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_pr… <11318 characters, SHA-256 708af6f674ea9bf16540c4eb7cfdb0f48367a8295c35456b2160b7d0b576283a>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+== RESULT_OF_A_FILE with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_pron":… <11314 characters, SHA-256 77c293d9630934c61d3534fe8861ea2cd23ba7970caad005a3e81263287c0d87>
+== RESULT_OF_A_FILE with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_pr… <11318 characters, SHA-256 708af6f674ea9bf16540c4eb7cfdb0f48367a8295c35456b2160b7d0b576283a>
+== REALTIME_50200_THREE_TIMES with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)
+== REALTIME_50200_THREE_TIMES with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)
+== PROGRESS_THEN_50200_THREE_TIMES with OnRecorderListener
+onStart()
+onScore({"tokenId":"<tokenId>","recordId":"","applicationId":"test-app-key","userId":"user-1","refText":"今天天气很好","eof":0,"dtLastResponse":"<time>","result":{"kernel_version":"1.0.0","resource_version":"1.0.0","words":[{"charType":0,"scores":{"pronunciation":100,"skipped":0,"tone":100,"overall":100,"overall_pron":100},"word":"今","word_parts":[{"beginIndex":0,"charType":0,"endIndex":0,"part":"今"}]},{"charType":0,"scores":{"pronunciation":100,"skipped":0,"tone":100,"overall":100,"overall_pron":100},"word":"天","word_parts":[{"beginIndex":0,"charType":0,"endIndex":0,"part":"天"}]}],"bytes":32000,"re… <906 characters, SHA-256 fd2d5eb702eebee93b2b7da26a59a5201f5b37d2b7ad93e8fb8ce0d4ff168b10>
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)
+== PROGRESS_THEN_50200_THREE_TIMES with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)
+== AUTO_RETRY_USED_UP with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 9)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+log W autoRetry 1/2 for errId 20009 in 177 ms, same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 173 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 440 ms with the same tokenId <tokenId>
+log W autoRetry 2/2 for errId 20009 in 497 ms, same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 184 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 346 ms with the same tokenId <tokenId>
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 9)
+== AUTO_RETRY_USED_UP with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 9)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+log W autoRetry 1/2 for errId 20009 in 177 ms, same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 173 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 440 ms with the same tokenId <tokenId>
+log W autoRetry 2/2 for errId 20009 in 497 ms, same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 184 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 346 ms with the same tokenId <tokenId>
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 9)
+== CONNECTION_LOST_THREE_TIMES_AFTER_END with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: NETWORK_ERROR network error: EOFException connection reset after end (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (NETWORK_ERROR network error: EOFException connection reset after end); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (NETWORK_ERROR network error: EOFException connection reset after end); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: NETWORK_ERROR network error: EOFException connection reset after end (attempts 3)
+== CONNECTION_LOST_THREE_TIMES_AFTER_END with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: NETWORK_ERROR network error: EOFException connection reset after end (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (NETWORK_ERROR network error: EOFException connection reset after end); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (NETWORK_ERROR network error: EOFException connection reset after end); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: NETWORK_ERROR network error: EOFException connection reset after end (attempts 3)
+== QUOTA_USED_UP with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":40902,"error":"套餐额度和账户余额均不足","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=40902: 套餐额度和账户余额均不足
+== QUOTA_USED_UP with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":40902,"error":"套餐额度和账户余额均不足","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=40902: 套餐额度和账户余额均不足
+== ERROR_FRAME_WITHOUT_CODE with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":50000,"error":"NullPointerException","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=50000: NullPointerException
+== ERROR_FRAME_WITHOUT_CODE with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":50000,"error":"NullPointerException","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=50000: NullPointerException
+== CLOSED_BY_THE_PLATFORM with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":90005,"error":"realtime connection closed by the platform with code 1008 bye","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=90005: realtime connection closed by the platform with code 1008 bye
+== CLOSED_BY_THE_PLATFORM with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":90005,"error":"realtime connection closed by the platform with code 1008 bye","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=90005: realtime connection closed by the platform with code 1008 bye
+== FALLBACK_UPLOAD_503_THREE_TIMES with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 503 code=50200 上游评测服务暂不可用 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime channel failed before end (cannot open the realtime channel: ConnectException realtime channel refused (unit test default)); tokenId <tokenId> is evaluated over REST instead
+log W retry 1/2 in 227 ms: HTTP 503 code=50200
+log W retry 2/2 in 444 ms: HTTP 503 code=50200
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 503 code=50200 上游评测服务暂不可用 (attempts 3)
+== FALLBACK_UPLOAD_503_THREE_TIMES with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 503 code=50200 上游评测服务暂不可用 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime channel failed before end (cannot open the realtime channel: ConnectException realtime channel refused (unit test default)); tokenId <tokenId> is evaluated over REST instead
+log W retry 1/2 in 227 ms: HTTP 503 code=50200
+log W retry 2/2 in 444 ms: HTTP 503 code=50200
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 503 code=50200 上游评测服务暂不可用 (attempts 3)
+== UPLOAD_502_THREE_TIMES with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 502 HTTP 502 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W retry 1/2 in 227 ms: HTTP 502
+log W retry 2/2 in 444 ms: HTTP 502
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 502 HTTP 502 (attempts 3)
+== UPLOAD_502_THREE_TIMES with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 502 HTTP 502 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W retry 1/2 in 227 ms: HTTP 502
+log W retry 2/2 in 444 ms: HTTP 502
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 502 HTTP 502 (attempts 3)
+== UPLOAD_CONNECTION_FAILS_THREE_TIMES with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: NETWORK_ERROR network error: UnknownHostException open.shengzhiai.com (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W retry 1/2 in 227 ms: NETWORK_ERROR
+log W retry 2/2 in 444 ms: NETWORK_ERROR
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: NETWORK_ERROR network error: UnknownHostException open.shengzhiai.com (attempts 3)
+== UPLOAD_CONNECTION_FAILS_THREE_TIMES with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: NETWORK_ERROR network error: UnknownHostException open.shengzhiai.com (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W retry 1/2 in 227 ms: NETWORK_ERROR
+log W retry 2/2 in 444 ms: NETWORK_ERROR
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: NETWORK_ERROR network error: UnknownHostException open.shengzhiai.com (attempts 3)
+== UPLOAD_SIGNATURE_REFUSED with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":2003,"error":"签名验证失败","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=2003: 签名验证失败
+== UPLOAD_SIGNATURE_REFUSED with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":2003,"error":"签名验证失败","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=2003: 签名验证失败
+== UPLOAD_ANSWER_WITHOUT_RESULT with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":90005,"error":"response has no result","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=90005: response has no result
+== UPLOAD_ANSWER_WITHOUT_RESULT with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":90005,"error":"response has no result","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=90005: response has no result
+== FILE_UPLOAD_500_THREE_TIMES with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 500 code=50000 服务器内部错误 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W retry 1/2 in 227 ms: HTTP 500 code=50000
+log W retry 2/2 in 444 ms: HTTP 500 code=50000
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 500 code=50000 服务器内部错误 (attempts 3)
+== FILE_UPLOAD_500_THREE_TIMES with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 500 code=50000 服务器内部错误 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W retry 1/2 in 227 ms: HTTP 500 code=50000
+log W retry 2/2 in 444 ms: HTTP 500 code=50000
+log W evaluation failed tokenId=<tokenId> errId=20009: 网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 500 code=50000 服务器内部错误 (attempts 3)
+== FILE_MISSING with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":60001,"error":"音频文件不存在或不可读: <cache>/missing.wav","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60001: 音频文件不存在或不可读: <cache>/missing.wav
+== FILE_MISSING with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":60001,"error":"音频文件不存在或不可读: <cache>/missing.wav","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60001: 音频文件不存在或不可读: <cache>/missing.wav
+== FILE_WITHOUT_PATH with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":60001,"error":"音频文件不存在或不可读: null","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60001: 音频文件不存在或不可读: null
+== FILE_WITHOUT_PATH with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":60001,"error":"音频文件不存在或不可读: null","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60001: 音频文件不存在或不可读: null
+== NO_AUDIO with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":60002,"error":"音频为空","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60002: 音频为空
+== NO_AUDIO with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":60002,"error":"音频为空","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60002: 音频为空
+== TOO_SHORT with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":60005,"error":"音频短于 1 秒","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60005: 音频短于 1 秒
+== TOO_SHORT with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":60005,"error":"音频短于 1 秒","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60005: 音频短于 1 秒
+== TOO_SHORT_WITHOUT_STREAMING with OnRecorderListener
+onStart()
+onRecordEnd()
+onScore({"tokenId":"<tokenId>","errId":60005,"error":"音频短于 1 秒","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60005: 音频短于 1 秒
+== TOO_SHORT_WITHOUT_STREAMING with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":60005,"error":"音频短于 1 秒","eof":1,"applicationId":"test-app-key"})
+log W evaluation failed tokenId=<tokenId> errId=60005: 音频短于 1 秒
+== MICROPHONE_BREAKS_WHILE_RECORDING with OnRecorderListener
+onStart()
+onScore({"tokenId":"<tokenId>","errId":60004,"error":"microphone read failed with code -3","eof":1,"applicationId":"test-app-key"})
+log E recording failed (errId 60004): microphone read failed with code -3
+== MICROPHONE_BREAKS_WHILE_RECORDING with OnRecordListener
+onRecordStart()
+onRecordEnd({"tokenId":"<tokenId>","errId":60004,"error":"microphone read failed with code -3","eof":1,"applicationId":"test-app-key"})
+log E recording failed (errId 60004): microphone read failed with code -3
+== NOT_INITIALISED with OnRecorderListener
+onScore({"tokenId":"<tokenId>","errId":60007,"error":"引擎未初始化","eof":1,"applicationId":""})
+log W startRecord rejected (errId 60007): 引擎未初始化
+== NOT_INITIALISED with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60007,"error":"引擎未初始化","eof":1,"applicationId":""})
+log W startRecord rejected (errId 60007): 引擎未初始化
+== NOT_INITIALISED_FILE with OnRecorderListener
+onScore({"tokenId":"<tokenId>","errId":60007,"error":"引擎未初始化","eof":1,"applicationId":""})
+log W existsAudioTrans rejected (errId 60007): 引擎未初始化
+== NOT_INITIALISED_FILE with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60007,"error":"引擎未初始化","eof":1,"applicationId":""})
+log W existsAudioTrans rejected (errId 60007): 引擎未初始化
+== UNSUPPORTED_CORE_TYPE with OnRecorderListener
+onScore({"tokenId":"<tokenId>","errId":60003,"error":"不支持的评测内核：open.eval","eof":1,"applicationId":"test-app-key"})
+log W startRecord rejected (errId 60003): 不支持的评测内核：open.eval
+== UNSUPPORTED_CORE_TYPE with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60003,"error":"不支持的评测内核：open.eval","eof":1,"applicationId":"test-app-key"})
+log W startRecord rejected (errId 60003): 不支持的评测内核：open.eval
+== UNSUPPORTED_CORE_TYPE_FILE with OnRecorderListener
+onScore({"tokenId":"<tokenId>","errId":60003,"error":"不支持的评测内核：asr.rec","eof":1,"applicationId":"test-app-key"})
+log W existsAudioTrans rejected (errId 60003): 不支持的评测内核：asr.rec
+== UNSUPPORTED_CORE_TYPE_FILE with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60003,"error":"不支持的评测内核：asr.rec","eof":1,"applicationId":"test-app-key"})
+log W existsAudioTrans rejected (errId 60003): 不支持的评测内核：asr.rec
+== EMPTY_REF_TEXT with OnRecorderListener
+onScore({"tokenId":"<tokenId>","errId":60006,"error":"refText 为空","eof":1,"applicationId":"test-app-key"})
+log W startRecord rejected (errId 60006): refText 为空
+== EMPTY_REF_TEXT with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60006,"error":"refText 为空","eof":1,"applicationId":"test-app-key"})
+log W startRecord rejected (errId 60006): refText 为空
+== BUSY_FILE with OnRecorderListener
+onScore({"tokenId":"<tokenId>","errId":60008,"error":"引擎正忙，上一次评测未结束","eof":1,"applicationId":"test-app-key"})
+log W existsAudioTrans rejected (errId 60008): 引擎正忙，上一次评测未结束
+== BUSY_FILE with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60008,"error":"引擎正忙，上一次评测未结束","eof":1,"applicationId":"test-app-key"})
+log W existsAudioTrans rejected (errId 60008): 引擎正忙，上一次评测未结束
+== BUSY with OnRecorderListener
+onStartRecordFail(engine is busy)
+log W startRecord rejected: engine is busy (RECORDING)
+== BUSY with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60008,"error":"引擎正忙，上一次评测未结束","eof":1,"applicationId":"test-app-key"})
+log W startRecord rejected: engine is busy (RECORDING)
+log W startRecord rejected (errId 60008): 引擎正忙，上一次评测未结束
+== MICROPHONE_DENIED with OnRecorderListener
+onStartRecordFail(microphone unavailable or permission denied: fake microphone denied)
+log W microphone unavailable: fake microphone denied
+log W start failed (errId 60004): microphone unavailable or permission denied: fake microphone denied
+== MICROPHONE_DENIED with OnRecordListener
+onRecordEnd({"tokenId":"<tokenId>","errId":60004,"error":"microphone unavailable or permission denied: fake microphone denied","eof":1,"applicationId":"test-app-key"})
+log W microphone unavailable: fake microphone denied
+log W start failed (errId 60004): microphone unavailable or permission denied: fake microphone denied
+== SkEgn RESULT
+skegn_callback(1, {"tokenId":"<tokenId>","recordId":"eval_7954d149c40a","applicationId":"test-app-key","userId":"u9","refText":"今天天气很好","eof":1,"dtLastResponse":"<time>","result":{"paragraphs":[],"kernel_version":"1.0.0","resource_version":"1.0.0","overall":94.6,"pronunciation":100,"tone":83,"fluency":96,"rhythm":78,"integrity":100,"speed":225,"rear_tone":"fall","duration":"1.920","numeric_duration":1.92,"warning":[],"words":[{"word":"今","pinyin":"jin","rawpinyin":"jin1","symbolpinyin":"jīn","charType":0,"readType":0,"tone":"tone1","scores":{"overall":78,"pronunciation":78,"tone":100,"overall_… <11320 characters, SHA-256 6ca73bffebfb83196ad4727d8df17ba954e19dbdbd926ae6c6c30ba977f53800>
+== SkEgn REALTIME_50200_THREE_TIMES
+skegn_callback(1, {"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: code=50200 评分服务暂不可用，未生成报告 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 1/2 in 227 ms with the same tokenId <tokenId>
+log W realtime connection failed after end (code=50200 评分服务暂不可用，未生成报告); reconnect 2/2 in 444 ms with the same tokenId <tokenId>
+== SkEgn UPLOAD_503_THREE_TIMES
+skegn_callback(1, {"tokenId":"<tokenId>","errId":20009,"error":"网络或服务端临时故障，可重评，autoRetry 默认重评此码: HTTP 503 code=50200 上游评测服务暂不可用 (attempts 3)","eof":1,"applicationId":"test-app-key"})
+log W retry 1/2 in 227 ms: HTTP 503 code=50200
+log W retry 2/2 in 444 ms: HTTP 503 code=50200
+== SkEgn TOO_SHORT
+skegn_callback(1, {"tokenId":"<tokenId>","errId":60005,"error":"音频短于 1 秒","eof":1,"applicationId":"test-app-key"})
+== SkEgn NO_AUDIO
+skegn_callback(1, {"tokenId":"<tokenId>","errId":60002,"error":"音频为空","eof":1,"applicationId":"test-app-key"})
+== SkEgn UNSUPPORTED_CORE_TYPE
+skegn_callback(1, {"tokenId":"<tokenId>","errId":60003,"error":"不支持的评测内核：open.eval","eof":1,"applicationId":"test-app-key"})
+log W skegn_start rejected (errId 60003): 不支持的评测内核：open.eval
